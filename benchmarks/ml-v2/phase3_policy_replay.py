@@ -23,6 +23,22 @@ EBM_EVALUATOR = "51695fae7d7f026a3c096f35217c1037a041d368b126fd8181b060bc13f68e8
 POLICY_SHA256 = "0cb01b4fd4d8a7acf352795a3ac35a3a462a862c42e5c1747ed6c7c78a8e542b"
 OUTPUT = DATA / "phase3-20261130-policy-v3" / "policy-v3.json"
 SECTION = "## Exploratory (post-exposure): deployed policy v3"
+COMPARATORS = OUTPUT.with_name("policy-v2-comparators.json")
+FROZEN_EVALUATOR = "4954e2d2c71422d415c1d50d32687412479fee5bf61a3a9e283760726e6120b4"
+FROZEN_THRESHOLD = 86932212
+COMPARATOR_AMENDMENT = (
+    "\n- **30 November 2026, Phase 3, POST-EXPOSURE EXPLORATORY.** "
+    "Replay the legacy v2 diagnostic decision without payment verification, first with the frozen "
+    "Fabric XGBoost scores and their deployed threshold and then with the frozen EBM scores and "
+    "the accepted Phase 3 threshold. Reuse the same Task C claims, case facts, UTC review budget, "
+    "ideal panel, and cost assumptions. Hold counts describe unresolved claims at the common "
+    "evaluation horizon. Prior registration SHA-256: "
+    "e093f1f39eefc5c3b4bad8f0cd676f5bb1e847f00c92104591c70074118c44e8.\n"
+).encode("utf-8")
+V2_LABELS = {
+    "frozen": "v2 + frozen XGBoost (exploratory)",
+    "ebm": "v2 + EBM (exploratory)",
+}
 AMENDMENT = (
     "\n- **30 November 2026, Phase 3, POST-EXPOSURE EXPLORATORY.** Evaluate policy v3 "
     "after the confirmatory Task C outcomes were opened. Set the EBM threshold using "
@@ -86,7 +102,7 @@ def verify_phase2():
     checksum = (DOCS / "PREREGISTRATION.sha256").read_text(encoding="utf-8").split()[0]
     if hashlib.sha256(prereg).hexdigest() != checksum:
         raise ValueError("Current pre-registration differs from its checksum")
-    original = prereg.removesuffix(AMENDMENT)
+    original = prereg.removesuffix(COMPARATOR_AMENDMENT).removesuffix(AMENDMENT)
     if hashlib.sha256(original).hexdigest() != REGISTRATION:
         raise ValueError("The original pre-registration prefix differs from Phase 2")
     return original, original_results
@@ -110,13 +126,18 @@ def release_threshold(calibration, predictions):
     }
 
 
-def v3_plan(claim, prediction, threshold):
+def evidence_gate(claim):
     records = {record["recordId"]: record for feed in claim["sources"].values() for record in feed}
     if len(records) != sum(map(len, claim["sources"].values())):
         raise ValueError(f"Ambiguous evidence lineage for {claim['id']}")
     hard, _ = flags(claim)
     evidence, invoice = invoice_and_regulator(claim, records)
-    if hard or evidence == "hard":
+    return "hard" if hard else evidence, records, invoice
+
+
+def v3_plan(claim, prediction, threshold, gate):
+    evidence, records, invoice = gate
+    if evidence == "hard":
         return "hard", False, None
     score_gate = int(prediction["probability"]) >= threshold
     if evidence != "pass" or score_gate or prediction["ood"] or set(prediction["conformal"]) == {1}:
@@ -126,21 +147,38 @@ def v3_plan(claim, prediction, threshold):
     return "auto", True, payment_status(claim, records, invoice)
 
 
+def v2_plan(evidence, score, threshold):
+    if evidence == "hard":
+        return "hard", False, None
+    return ("panel" if evidence != "pass" or int(score["probability"]) >= threshold else "auto",
+            False, None)
+
+
 def calculate_v3():
     cal = read_jsonl(split_path("C", "calibration"))
     cal_scores = [row["ebm"] for row in read_jsonl(RUN / "parity/python/C-calibration.jsonl")]
     threshold = release_threshold(cal, cal_scores)
     entries, arrivals = [], Counter()
+    comparators = {family: [] for family in V2_LABELS}
+    thresholds = {"frozen": FROZEN_THRESHOLD, "ebm": threshold["thresholdUnits"]}
+    bundle_policy = json_read(WORKER / "frozen/bundle.json")["policy"]
+    if bundle_policy["thresholdUnits"] != FROZEN_THRESHOLD:
+        raise ValueError("The frozen Fabric review threshold has changed")
     for split in ("test", "sealed"):
         rows = read_jsonl(HOLDOUT / f"C-{split}.jsonl")
         scores = read_jsonl(RUN / f"parity/python/C-{split}.jsonl")
-        for claim, all_predictions in zip(rows, scores, strict=True):
+        frozen_scores = read_jsonl(HOLDOUT / f"C-{split}-frozen.jsonl")
+        for claim, all_predictions, frozen_score in zip(rows, scores, frozen_scores, strict=True):
             prediction = all_predictions["ebm"]
             arrival = date.fromisoformat(claim["invoiceDate"]).toordinal() * 24
-            plan = v3_plan(claim, prediction, threshold["thresholdUnits"])
+            gate = evidence_gate(claim)
+            plan = v3_plan(claim, prediction, threshold["thresholdUnits"], gate)
             if plan[0] != "hard":
                 arrivals[arrival] += 1
             entries.append((claim, prediction, arrival, plan))
+            for family, score in (("frozen", frozen_score), ("ebm", prediction)):
+                comparator_plan = v2_plan(gate[0], score, thresholds[family])
+                comparators[family].append((claim, score, arrival, comparator_plan))
     if len({claim["id"] for claim, *_ in entries}) != len(entries):
         raise ValueError("Repeated Task C claim in the held-out cohort")
     capacity = Counter({day: count // 5 for day, count in arrivals.items()})
@@ -148,19 +186,74 @@ def calculate_v3():
     last = max(entry[2] for entry in entries) + 48
     # Use the Phase 2 queue and costs with a trigger for claims eligible for automatic approval.
     result = simulate_one("evidence-or-review", entries, capacity, first, last, triage()["costs"])
-    return {
+    primary = {
         "phase2ResultsSha256": RESULT_SHA256, "ebmArtifactSha256": EBM_SHA256, "threshold": threshold,
         "planning": {"reviewBudgetPct": 20, "paymentArrivalHours": 24, "deadlineHours": 48, "roundLimit": 1},
         "outcomes": result,
     }
+    supplement = {
+        "evidencePolicy": "diagnostic-v1",
+        "sourceOfScores": {"frozen": FROZEN_EVALUATOR, "ebm": EBM_SHA256},
+        "thresholdUnits": thresholds,
+        "paymentVerification": False,
+        "outcomes": {
+            family: simulate_one("evidence-or-review", rows, capacity, first, last, triage()["costs"])
+            for family, rows in comparators.items()
+        },
+    }
+    return primary, supplement
 
 
-def results_section(value, base):
+def tradeoff_section(value, supplement):
+    v3 = value["outcomes"]
+    ebm = supplement["outcomes"]["ebm"]
+    frozen = supplement["outcomes"]["frozen"]
+    return (
+        "### Trade-off against the same model without payment verification\n\n"
+        f"Against v2 + EBM, verify-before-pay has {ebm['wrongPayouts'] - v3['wrongPayouts']:,d} fewer wrong payouts "
+        f"({ebm['wrongPayouts']:,d} to {v3['wrongPayouts']:,d}) and "
+        f"{ebm['wrongPayoutLossMinor'] - v3['wrongPayoutLossMinor']:,d} poisha less loss. Phantom-family wrong "
+        f"payouts fall from {ebm['phantom']['wrongPayouts']:,d} to {v3['phantom']['wrongPayouts']:,d}. In exchange it "
+        f"delays {v3['delayedLegitimateClaims'] - ebm['delayedLegitimateClaims']:,d} more legitimate claims "
+        f"({ebm['delayedLegitimateClaims']:,d} to {v3['delayedLegitimateClaims']:,d}) and emits "
+        f"{v3['requestsEmitted']:,d} S-D requests. Under the Phase 2 cost weights its total cost is "
+        f"{v3['totalCost']:,.2f} against {ebm['totalCost']:,.2f}, "
+        f"{100 * (v3['totalCost'] / ebm['totalCost'] - 1):.1f}% higher. The case for v3 is that no claim is paid "
+        "automatically without verified payment evidence, which closes phantom billing in this replay. "
+        "It is not the lowest-cost policy under these weights.\n\n"
+        f"Against the current live rule, v2 + frozen XGBoost, v3 has "
+        f"{frozen['wrongPayouts'] - v3['wrongPayouts']:,d} fewer wrong payouts "
+        f"({frozen['wrongPayouts']:,d} to {v3['wrongPayouts']:,d}) and "
+        f"{100 * (1 - v3['wrongPayoutLossMinor'] / frozen['wrongPayoutLossMinor']):.1f}% less loss. Most of that "
+        f"reduction comes from the model: v2 + EBM alone has {frozen['wrongPayouts'] - ebm['wrongPayouts']:,d} "
+        f"fewer wrong payouts than v2 + frozen XGBoost, but {ebm['phantom']['wrongPayouts'] - frozen['phantom']['wrongPayouts']:,d} "
+        "more phantom-family wrong payouts, because no score can observe that a payment did not occur.\n\n"
+        "Each day the queue admits the smaller of the day's slots and the waiting claims, so a slot goes unused "
+        f"only on a day whose queue emptied. v2 + frozen XGBoost admits {frozen['panelLoad']:,d} claims against "
+        f"{v3['panelLoad']:,d} for v3 because its queue was empty on some early days. Its "
+        f"{frozen['heldClaims']:,d} held claims accumulated after those days.\n\n"
+    )
+
+
+def results_section(value, base, supplement=None, tradeoff=True):
     boundary = value["threshold"]
     comparisons = base["policy"]["ebm"]["policies"]
     names = ("evidence-or-review", "all-uncertain-to-panel", "request-all-evidence")
     inputs = [(LABELS[name], comparisons[name]) for name in names]
     inputs.append(("Verify-before-pay (exploratory)", value["outcomes"]))
+    explanation = ""
+    if supplement:
+        inputs.extend((name, supplement["outcomes"][family]) for family, name in V2_LABELS.items())
+        explanation = (
+            "The two v2 rows are POST-EXPOSURE EXPLORATORY. Both use the existing diagnostic v2 "
+            "invoice, regulator and receipt decisions without a payment check or an independent OOD "
+            "or conformal bar. Frozen Fabric XGBoost uses its deployed integer threshold of 86,932,212. "
+            "EBM uses the accepted conservative threshold of 170,731,707. Both rows share v3's scenario "
+            "cohort, day windows, admissions, ideal panel and cost model.\n\n"
+            "The pre-registered policies' lower wrong-payout counts come with roughly 8,600 unresolved "
+            "claims at the evaluation horizon. The queue has no bound on unresolved backlog. Their "
+            "wrong-payout counts are not a like-for-like comparison with v3's lower-backlog operating point.\n\n"
+        )
     metrics = (
         "wrongPayouts", "wrongPayoutLossMinor", "panelLoad", "heldClaims",
         "delayedLegitimateClaims", "requestsEmitted", "verifiedAbsence", "totalCost",
@@ -194,9 +287,10 @@ def results_section(value, base):
         "to the panel after 48 hours. The simulation retains UTC 20% windows, the ideal panel, and the Phase 2 "
         "request, delay and disposition costs. Synthetic fixtures stand in for verified evidence. The simulation "
         "does not exercise on-chain signature, anchor or private-payload verification.\n\n"
-        f"{summary()}\n\n"
+        f"{explanation}{summary()}\n\n"
         "### Phantom-family outcomes (200 claims)\n\n"
         f"{summary(phantom=True)}\n\n"
+        f"{tradeoff_section(value, supplement) if supplement and tradeoff else ''}"
         "Run the combined confirmatory and exploratory replay from the repository root:\n\n"
         "\x60\x60\x60powershell\n"
         ".venv-ml/Scripts/python.exe -B benchmarks/ml-v2/phase3_policy_replay.py\n"
@@ -208,7 +302,7 @@ def publish(path, original, complete, write):
     actual = path.read_bytes()
     if actual == complete:
         return
-    if not write or actual != original:
+    if not write or actual not in original:
         raise ValueError(f"Replay bytes differ in {path}")
     path.write_bytes(complete)
 
@@ -226,23 +320,34 @@ def main():
         raise RuntimeError("Phase 2 confirmatory result replay differs")
     before = render_results(base["taskC"], base["taskP"], base["policy"]).encode("utf-8")
 
-    result = calculate_v3()
+    result, supplement = calculate_v3()
     encoded = (canonical(result) + "\n").encode("utf-8")
     if args.write and not OUTPUT.exists():
         store_json(OUTPUT, result)
     if not OUTPUT.exists() or OUTPUT.read_bytes() != encoded:
         raise RuntimeError("Phase 3 exploratory result replay differs")
+    supplement_bytes = (canonical(supplement) + "\n").encode("utf-8")
+    if args.write and not COMPARATORS.exists():
+        store_json(COMPARATORS, supplement)
+    if not COMPARATORS.exists() or COMPARATORS.read_bytes() != supplement_bytes:
+        raise RuntimeError("Phase 3 v2 comparators differ")
     prereg = DOCS / "PREREGISTRATION.md"
-    amended = original + AMENDMENT
-    publish(DOCS / "RESULTS.md", before, before + results_section(result, base), args.write)
-    publish(prereg, original, amended, args.write)
+    previous = original + AMENDMENT
+    amended = previous + COMPARATOR_AMENDMENT
+    # Earlier accepted states: Phase 3 section alone, then with the v2 rows but before the trade-off text.
+    publish(DOCS / "RESULTS.md",
+            (before, before + results_section(result, base),
+             before + results_section(result, base, supplement, tradeoff=False)),
+            before + results_section(result, base, supplement), args.write)
+    publish(prereg, (original, previous), amended, args.write)
     checksum = DOCS / "PREREGISTRATION.sha256"
-    old_checksum = f"{REGISTRATION}  PREREGISTRATION.md\n".encode("utf-8")
-    new_checksum = f"{hashlib.sha256(amended).hexdigest()}  PREREGISTRATION.md\n".encode("utf-8")
-    publish(checksum, old_checksum, new_checksum, args.write)
+    def checksum_bytes(content):
+        return f"{hashlib.sha256(content).hexdigest()}  PREREGISTRATION.md\n".encode("utf-8")
+    publish(checksum, (checksum_bytes(original), checksum_bytes(previous)), checksum_bytes(amended), args.write)
 
     print(f"Confirmatory JSON, exploratory JSON, results document and registration replay matched in {perf_counter() - start:.2f}s")
     print(f"Result SHA-256 {digest(OUTPUT)} | pre-registration SHA-256 {digest(prereg)}")
+    print(f"Comparator SHA-256 {digest(COMPARATORS)}")
     print(f"Threshold {result['threshold']['thresholdUnits']} | peak RSS {peak_rss_mib():.1f} MiB")
 
 

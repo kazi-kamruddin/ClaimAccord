@@ -617,12 +617,18 @@ The calibration-only boundary is 170,731,707 score units, at rank 1,000 of 5,004
 
 Verified S-A, S-B and S-C fact checks come first. The score threshold, OOD and the fraud singleton route to the panel. The two-label set alone allows the payment check. Otherwise eligible claims request S-D once, with payment available after 24 hours. Absence or a failed check closes to the panel after 48 hours. The simulation retains UTC 20% windows, the ideal panel, and the Phase 2 request, delay and disposition costs. Synthetic fixtures stand in for verified evidence. The simulation does not exercise on-chain signature, anchor or private-payload verification.
 
+The two v2 rows are POST-EXPOSURE EXPLORATORY. Both use the existing diagnostic v2 invoice, regulator and receipt decisions without a payment check or an independent OOD or conformal bar. Frozen Fabric XGBoost uses its deployed integer threshold of 86,932,212. EBM uses the accepted conservative threshold of 170,731,707. Both rows share v3's scenario cohort, day windows, admissions, ideal panel and cost model.
+
+The pre-registered policies' lower wrong-payout counts come with roughly 8,600 unresolved claims at the evaluation horizon. The queue has no bound on unresolved backlog. Their wrong-payout counts are not a like-for-like comparison with v3's lower-backlog operating point.
+
 | Policy | Wrong payouts | Loss (poisha) | Panel | Held | Legitimate delayed | S-D requests | Verified absence | Cost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Evidence-or-review | 250 | 540,805,996 | 2,502 | 8,600 | 9,550 | 9,501 | 126 | 318,499.10 |
 | All-uncertain → panel | 250 | 540,805,996 | 2,502 | 8,600 | 9,550 | 0 | 0 | 317,519.60 |
 | Request-all-evidence | 188 | 384,497,723 | 2,499 | 8,665 | 13,212 | 15,012 | 200 | 319,483.65 |
 | Verify-before-pay (exploratory) | 682 | 1,858,519,368 | 2,502 | 1,293 | 13,210 | 11,375 | 158 | 54,341.80 |
+| v2 + frozen XGBoost (exploratory) | 1,219 | 3,675,759,351 | 2,262 | 3,555 | 5,221 | 0 | 0 | 133,949.60 |
+| v2 + EBM (exploratory) | 842 | 2,211,168,521 | 2,502 | 1,052 | 2,594 | 0 | 0 | 45,542.90 |
 
 ### Phantom-family outcomes (200 claims)
 
@@ -632,6 +638,16 @@ Verified S-A, S-B and S-C fact checks come first. The score threshold, OOD and t
 | All-uncertain → panel | 62 | 156,308,273 | 31 | 107 | 0 | 0 | 0 | 627.75 |
 | Request-all-evidence | 0 | 0 | 46 | 154 | 0 | 200 | 200 | 31.50 |
 | Verify-before-pay (exploratory) | 0 | 0 | 132 | 68 | 0 | 158 | 158 | 48.80 |
+| v2 + frozen XGBoost (exploratory) | 129 | 303,220,578 | 28 | 43 | 0 | 0 | 0 | 1,297.00 |
+| v2 + EBM (exploratory) | 158 | 347,523,174 | 25 | 17 | 0 | 0 | 0 | 1,586.25 |
+
+### Trade-off against the same model without payment verification
+
+Against v2 + EBM, verify-before-pay has 160 fewer wrong payouts (842 to 682) and 352,649,153 poisha less loss. Phantom-family wrong payouts fall from 158 to 0. In exchange it delays 10,616 more legitimate claims (2,594 to 13,210) and emits 11,375 S-D requests. Under the Phase 2 cost weights its total cost is 54,341.80 against 45,542.90, 19.3% higher. The case for v3 is that no claim is paid automatically without verified payment evidence, which closes phantom billing in this replay. It is not the lowest-cost policy under these weights.
+
+Against the current live rule, v2 + frozen XGBoost, v3 has 537 fewer wrong payouts (1,219 to 682) and 49.4% less loss. Most of that reduction comes from the model: v2 + EBM alone has 377 fewer wrong payouts than v2 + frozen XGBoost, but 29 more phantom-family wrong payouts, because no score can observe that a payment did not occur.
+
+Each day the queue admits the smaller of the day's slots and the waiting claims, so a slot goes unused only on a day whose queue emptied. v2 + frozen XGBoost admits 2,262 claims against 2,502 for v3 because its queue was empty on some early days. Its 3,555 held claims accumulated after those days.
 
 Run the combined confirmatory and exploratory replay from the repository root:
 
