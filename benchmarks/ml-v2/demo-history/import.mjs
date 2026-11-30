@@ -16,37 +16,60 @@ function assertMemory() {
   if (available < memoryFloor) throw new Error(`History import stopped below the 700 MiB write floor (${Math.floor(available / 1048576)} MiB available)`);
 }
 
-export function validateGate(gate, manifestBytes, manifest) {
-  if (!gate.pass || gate.manifestSha256 !== sha256(manifestBytes) || gate.rowsSha256 !== manifest.history.rowsSha256 ||
+export function validateGate(gate, manifestBytes, manifest, acceptance) {
+  const manifestSha256 = sha256(manifestBytes);
+  if (gate.manifestSha256 !== manifestSha256 || gate.rowsSha256 !== manifest.history.rowsSha256 ||
       gate.evaluatorIdentity !== evaluatorE4Hash || gate.e4ThresholdUnits !== e4ThresholdUnits ||
       gate.snapshotSha256 !== manifest.baseline.snapshotSha256) {
-    throw new Error("The frozen operating-history gate has no passing result for this manifest and evaluator");
+    throw new Error("The operating-history gate identity differs from this manifest and evaluator");
+  }
+  if (gate.pass === true) return;
+
+  const ordinary = manifest.cases.ordinary.every(fixture => {
+    const result = gate.after?.find(row => row.case === fixture.name);
+    return result?.ood === false && result.riskScoreUnits < e4ThresholdUnits && result.decision === "REQUEST_EVIDENCE";
+  });
+  const suspicious = gate.after?.find(row => row.case === manifest.cases.suspicious.name);
+  const exactAcceptance = gate.pass === false && acceptance?.decision.postExposure === true &&
+    acceptance.decision.manifestSha256 === manifestSha256 && acceptance.decision.gateSha256 === acceptance.gateSha256 &&
+    suspicious?.riskScoreUnits === acceptance.decision.nearDuplicateRiskScoreUnits &&
+    suspicious?.decision === acceptance.decision.nearDuplicateDecision;
+  if (!ordinary || !exactAcceptance) {
+    throw new Error("The operating-history gate has no passing result or matching post-result owner decision");
   }
 }
 
-export async function writeMissing(proposed, readEpisodes, writeEpisode, batchSize = 10) {
+export async function writeMissing(proposed, readEpisodes, writeEpisode, batchSize = 10, concurrency = 1) {
   let committed = 0;
   for (let start = 0; start < proposed.length; start += batchSize) {
     const batch = missingEpisodes(proposed.slice(start, start + batchSize), await readEpisodes());
-    if (!batch.length) continue;
-    for (const row of batch) {
-      await writeEpisode(row);
-      committed++;
+    for (let cursor = 0; cursor < batch.length; cursor += concurrency) {
+      const results = await Promise.allSettled(batch.slice(cursor, cursor + concurrency).map(writeEpisode));
+      const failure = results.find(result => result.status === "rejected");
+      if (failure) throw failure.reason;
+      committed += results.length;
     }
   }
   return committed;
+}
+
+function revisionDigest(row, nonce) {
+  const fields = [nonce.toString("hex"), row.episodeId, row.patientReferenceHash, row.service, row.serviceDate,
+    row.admissionDate, row.dischargeDate, row.billMinor, row.invoiceDate, row.diagnosisCode];
+  return sha256("fabric-medical-intake-v2" + fields.map(value => `|${Buffer.byteLength(String(value))}:${value}`).join(""));
 }
 
 async function main(args) {
   if (args.length > 1 || (args.length === 1 && args[0] !== "--top-up")) {
     throw new Error("Usage: node benchmarks/ml-v2/demo-history/import.mjs [--top-up]");
   }
-  const [manifestBytes, gateBytes, identity] = await Promise.all([
-    readFile(new URL("./manifest.json", import.meta.url)), readFile(gatePath), generatorIdentities(),
+  const [manifestBytes, gateBytes, decisionBytes, identity] = await Promise.all([
+    readFile(new URL("./manifest.json", import.meta.url)), readFile(gatePath),
+    readFile(new URL("./owner-decision.json", import.meta.url)), generatorIdentities(),
   ]);
   const manifest = parse(manifestBytes);
   const gate = parse(gateBytes);
-  validateGate(gate, manifestBytes, manifest);
+  validateGate(gate, manifestBytes, manifest, { decision: parse(decisionBytes), gateSha256: sha256(gateBytes) });
   assert.deepEqual(manifest.parameters, parameters);
   assert.equal(manifest.generatorSha256, identity.generatorSha256);
   assert.equal(hashRows(planHistory().proposed), manifest.history.rowsSha256);
@@ -64,12 +87,14 @@ async function main(args) {
     assertMemory();
     if (row.invoiceDate >= ledgerDate()) throw new Error("Only completed billing days can be imported");
     const { patientReferenceHash, service, serviceDate, admissionDate, dischargeDate, billMinor, invoiceDate, diagnosisCode } = row;
+    const nonce = randomBytes(32);
+    const expectedRevisionHash = revisionDigest(row, nonce);
     const proposal = contract.newProposal("SaveMedicalEpisode", {
       arguments: [sha256(row.reference), "0"],
       transientData: {
         medicalEpisode: Buffer.from(JSON.stringify({ patientReferenceHash, service, serviceDate, admissionDate, dischargeDate,
           billMinor, invoiceDate, diagnosisCode })),
-        revisionNonce: randomBytes(32),
+        revisionNonce: nonce,
         medicalHospitalInvoiceNumber: Buffer.from(row.reference),
       },
     });
@@ -80,14 +105,20 @@ async function main(args) {
       manifestSha256: gate.manifestSha256, transactionId: submitted.getTransactionId() };
     await appendFile(logPath, JSON.stringify({ ...receipt, stage: "submitted" }) + "\n");
     const status = await submitted.getStatus();
-    await appendFile(logPath, JSON.stringify({ ...receipt, stage: "commit", code: status.code, block: String(status.blockNumber) }) + "\n");
-    if (!status.successful) throw new Error(`History write ${receipt.transactionId} committed with status ${status.code}`);
+    const committed = { ...receipt, stage: "commit", code: status.code, block: String(status.blockNumber) };
+    if (!status.successful) {
+      await appendFile(logPath, JSON.stringify(committed) + "\n");
+      throw new Error(`History write ${receipt.transactionId} committed with status ${status.code}`);
+    }
     const head = parse(submitted.getResult());
     assert.equal(head.id, row.episodeId);
     assert.equal(head.revision, 1);
+    assert.equal(head.digestVersion, 2);
+    assert.equal(head.revisionHash, expectedRevisionHash);
+    await appendFile(logPath, JSON.stringify({ ...committed, revisionHash: head.revisionHash }) + "\n");
   }, "hospital2");
 
-  const committed = await writeMissing(proposed, readEpisodes, writeEpisode);
+  const committed = await writeMissing(proposed, readEpisodes, writeEpisode, 12, 3);
   const readback = await readEpisodes();
   assert.deepEqual(missingEpisodes(proposed, readback), []);
   const dates = {};

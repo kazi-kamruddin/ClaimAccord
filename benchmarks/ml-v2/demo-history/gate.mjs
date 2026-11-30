@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { readFile, writeFile } from "node:fs/promises";
 import { evaluateV2 } from "../../../services/oracle-worker/src/v2/evaluator-v2.mjs";
 import { decideV3 } from "../../../services/oracle-worker/src/v3/evidence.mjs";
@@ -25,7 +26,7 @@ const syntheticRecord = (fixture, date, id, patient) => {
     hospitalId: parameters.hospital, hospitalMsp: "HospitalMSP",
   };
 };
-function historyRecord(row) {
+export function historyRecord(row) {
   return {
     invoiceId: row.episodeId + "-1", invoiceHash: sha256("offline-episode:" + row.episodeId),
     invoiceDate: row.invoiceDate, serviceDate: row.serviceDate, admissionDate: row.admissionDate, dischargeDate: row.dischargeDate,
@@ -58,7 +59,7 @@ function vectors(request, claim, sources) {
   features.ood_distance = oodDistance(features, observation.group, observation.diagnosis, pipeline.ood).distance;
   return pipeline.features.map(name => Math.fround(features[name]));
 }
-function scoreCase(fixture, date, priorRows, { compareBaseline = false } = {}) {
+export function scoreCase(fixture, date, priorRows, { compareBaseline = false } = {}) {
   const id = fixture.name + "-" + fixture.generatorInvoiceId + "-" + date;
   const patient = sha256("offline-gate-patient:" + fixture.name);
   const current = syntheticRecord(fixture, date, id, patient);
@@ -94,55 +95,59 @@ function scoreCase(fixture, date, priorRows, { compareBaseline = false } = {}) {
   };
 }
 
-const [snapshotPath, supplementPath, output] = process.argv.slice(2);
-if (!snapshotPath || !supplementPath || !output) throw new Error("Supply the snapshot, unclaimed proof and ignored result path");
-const [manifestBytes, snapshotBytes, supplementBytes, identity] = await Promise.all([
-  readFile(new URL("./manifest.json", import.meta.url)), readFile(snapshotPath), readFile(supplementPath), generatorIdentities(),
-]);
-const manifest = JSON.parse(manifestBytes);
-const snapshot = JSON.parse(snapshotBytes);
-const supplement = JSON.parse(supplementBytes);
-const { generated, proposed } = planHistory();
-assert.deepEqual(manifest.parameters, parameters);
-assert.equal(identity.generatorSha256, manifest.generatorSha256);
-assert.equal(manifest.history.rowCount, proposed.length);
-assert.equal(manifest.history.rowsSha256, hashRows(proposed));
-assert.deepEqual(manifest.cases, preregisterCases(generated, proposed));
-assert.equal(manifest.baseline.snapshotSha256, sha256(snapshotBytes));
-assert.equal(manifest.baseline.supplementSha256, sha256(supplementBytes));
-const ledgerRows = snapshot.entries.map(row => row.episodeId === supplement.episodeId
-  ? { ...row, invoiceDate: supplement.invoiceDate, diagnosisCode: supplement.diagnosisCode ?? "", invoiceHash: supplement.invoiceHash } : row);
-const seeded = proposed.map(historyRecord);
-const context = [...ledgerRows, ...seeded];
-const { ordinary, suspicious, demonstrationVisits } = manifest.cases;
-const cases = [...ordinary, suspicious];
-const date = parameters.anchorDate;
-const before = cases.map(fixture => scoreCase(fixture, date, ledgerRows, {
-  compareBaseline: seeded.find(row => row.episodeId === fixture.historyEpisodeId),
-}));
-const after = cases.map(fixture => scoreCase(fixture, date, context));
-const pass = after.slice(0, ordinary.length).every(row => row.decision === "REQUEST_EVIDENCE") &&
-  after.at(-1).decision === "PANEL_REVIEW";
+async function main() {
+  const [snapshotPath, supplementPath, output] = process.argv.slice(2);
+  if (!snapshotPath || !supplementPath || !output) throw new Error("Supply the snapshot, unclaimed proof and ignored result path");
+  const [manifestBytes, snapshotBytes, supplementBytes, identity] = await Promise.all([
+    readFile(new URL("./manifest.json", import.meta.url)), readFile(snapshotPath), readFile(supplementPath), generatorIdentities(),
+  ]);
+  const manifest = JSON.parse(manifestBytes);
+  const snapshot = JSON.parse(snapshotBytes);
+  const supplement = JSON.parse(supplementBytes);
+  const { generated, proposed } = planHistory();
+  assert.deepEqual(manifest.parameters, parameters);
+  assert.equal(identity.generatorSha256, manifest.generatorSha256);
+  assert.equal(manifest.history.rowCount, proposed.length);
+  assert.equal(manifest.history.rowsSha256, hashRows(proposed));
+  assert.deepEqual(manifest.cases, preregisterCases(generated, proposed));
+  assert.equal(manifest.baseline.snapshotSha256, sha256(snapshotBytes));
+  assert.equal(manifest.baseline.supplementSha256, sha256(supplementBytes));
+  const ledgerRows = snapshot.entries.map(row => row.episodeId === supplement.episodeId
+    ? { ...row, invoiceDate: supplement.invoiceDate, diagnosisCode: supplement.diagnosisCode ?? "", invoiceHash: supplement.invoiceHash } : row);
+  const seeded = proposed.map(historyRecord);
+  const context = [...ledgerRows, ...seeded];
+  const { ordinary, suspicious, demonstrationVisits } = manifest.cases;
+  const cases = [...ordinary, suspicious];
+  const date = parameters.anchorDate;
+  const before = cases.map(fixture => scoreCase(fixture, date, ledgerRows, {
+    compareBaseline: seeded.find(row => row.episodeId === fixture.historyEpisodeId),
+  }));
+  const after = cases.map(fixture => scoreCase(fixture, date, context));
+  const pass = after.slice(0, ordinary.length).every(row => row.decision === "REQUEST_EVIDENCE") &&
+    after.at(-1).decision === "PANEL_REVIEW";
 
-const dayAfter = addDays(date, 1);
-const nextDayHistory = planHistory(dayAfter, { topUp: true }).proposed.map(historyRecord);
-const nextDayBase = [...ledgerRows, ...nextDayHistory];
-const extra = demonstrationVisits.map((row, i) =>
-  syntheticRecord(row, date, "extra-" + i, sha256("additional-visit:" + i)));
-const nextDay = Array.from({ length: extra.length + 1 }, (_, count) => {
-  const measured = ordinary.map(fixture => scoreCase(fixture, dayAfter, [...nextDayBase, ...extra.slice(0, count)]));
-  return { additionalPriorDayClaims: count, cases: measured.map(({ case: name, riskScoreUnits, distance, ood, decision }) =>
-    ({ name, riskScoreUnits, distance, ood, decision })) };
-});
-let measuredExtraDailyBudget = null;
-for (const row of nextDay) {
-  if (row.cases.some(measured => measured.ood)) break;
-  measuredExtraDailyBudget = row.additionalPriorDayClaims;
+  const dayAfter = addDays(date, 1);
+  const nextDayHistory = planHistory(dayAfter, { topUp: true }).proposed.map(historyRecord);
+  const nextDayBase = [...ledgerRows, ...nextDayHistory];
+  const extra = demonstrationVisits.map((row, i) =>
+    syntheticRecord(row, date, "extra-" + i, sha256("additional-visit:" + i)));
+  const nextDay = Array.from({ length: extra.length + 1 }, (_, count) => {
+    const measured = ordinary.map(fixture => scoreCase(fixture, dayAfter, [...nextDayBase, ...extra.slice(0, count)]));
+    return { additionalPriorDayClaims: count, cases: measured.map(({ case: name, riskScoreUnits, distance, ood, decision }) =>
+      ({ name, riskScoreUnits, distance, ood, decision })) };
+  });
+  let measuredExtraDailyBudget = null;
+  for (const row of nextDay) {
+    if (row.cases.some(measured => measured.ood)) break;
+    measuredExtraDailyBudget = row.additionalPriorDayClaims;
+  }
+  const result = { measuredAt: new Date().toISOString(), ledgerHeight: snapshot.height, ledgerHead: snapshot.head,
+    manifestSha256: sha256(manifestBytes), rowsSha256: manifest.history.rowsSha256, snapshotSha256: manifest.baseline.snapshotSha256,
+    evaluatorIdentity: evaluatorE4Hash, e4ThresholdUnits, before, after, pass, measuredExtraDailyBudget, nextDay };
+  await writeFile(output, JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
+  console.log(JSON.stringify({ measuredAt: result.measuredAt, ledgerHeight: result.ledgerHeight, manifestSha256: result.manifestSha256,
+    historyRows: proposed.length, before, after, pass, measuredExtraDailyBudget }));
+  if (!pass) process.exitCode = 2;
 }
-const result = { measuredAt: new Date().toISOString(), ledgerHeight: snapshot.height, ledgerHead: snapshot.head,
-  manifestSha256: sha256(manifestBytes), rowsSha256: manifest.history.rowsSha256, snapshotSha256: manifest.baseline.snapshotSha256,
-  evaluatorIdentity: evaluatorE4Hash, e4ThresholdUnits, before, after, pass, measuredExtraDailyBudget, nextDay };
-await writeFile(output, JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
-console.log(JSON.stringify({ measuredAt: result.measuredAt, ledgerHeight: result.ledgerHeight, manifestSha256: result.manifestSha256,
-  historyRows: proposed.length, before, after, pass, measuredExtraDailyBudget }));
-if (!pass) process.exitCode = 2;
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

@@ -24,20 +24,26 @@ The build writes `data/dev-lite/channel-artifacts/ml-seq5`. The original sequenc
 
 ## Start a rehearsal
 
-Use the retained sequence-5 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and the retained artifact, catalog and release settings.
+Use the retained sequence-5 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. Add `-Onboarding` to `Start` when the rehearsal includes approving a new customer. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and the retained artifact, catalog and release settings.
 
 Policy revision 1 sets `evidenceWindowSeconds=180` and `panelAdmissionsPerWindow=9007199254740991`. The owner selected the maximum cap for repeated rehearsals. The demo auth profile bypasses email-code and OTP rate limits. Coverage, duplicate screening, grant counts and per-claim protocol rules still apply. The original 20% capacity and 48-hour evidence window describe the exploratory simulation. Overflow is covered by the tests and replay.
 
 ### Hospital-2 operating history
 
-**Offline gate blocked on 30 November.** The proposed history cleared the ordinary risk and OOD checks. The preregistered near-duplicate did not route directly to panel review. The importer checks for an accepted passing receipt before opening a ledger connection. No history has been imported. [Offline gate evidence](../results/ml-phase3-history-closeout-2026-11-30.md)
+The 30 November gate passed both ordinary cases. The preregistered near-duplicate scored 126,666,667 and requested payment evidence. After seeing the results, the owner approved the exact frozen import because v3 still requires independent S-D payment within 180 seconds or sends the claim to panel review. The importer verifies the manifest, gate and owner-decision hashes. The 186 committed episodes passed readback, and both ordinary cases passed again against the ledger at height 849. [Offline gate and ledger evidence](../results/ml-phase3-history-closeout-2026-11-30.md)
 
 The data preparation lives in `benchmarks/ml-v2/demo-history` beside the generator. It fixes a disjoint seed and a canonical hash for benign Hospital 2 visits in the completed 90-day window. The import uses the same `SaveMedicalEpisode` inputs as the Hospital workflow, with a stable episode ID and a fresh transient revision nonce.
 
-After an owner-approved gate passes, run the initial import, check its ledger readback and repeat the gate against the resulting context. Before each later rehearsal, start and check the stack, then run the top-up before opening new claims. The daily top-up adds only missing past dates from the same pinned stream. Import and top-up use the normal hospital2 Gateway identity and require at least 700 MiB available.
+For the initial import, the readback checks the committed intake dates and reruns only the ordinary cases. Run these two commands before opening any demonstration claims when setting up that frozen baseline. Keep the ignored gate receipt, snapshot, supplemental date proof and import journal. The readback verifies the exact Hospital 2 population against those inputs.
 
 ```powershell
 node benchmarks/ml-v2/demo-history/import.mjs
+node benchmarks/ml-v2/demo-history/recheck.mjs
+```
+
+Before each later rehearsal, start and check the stack, then run the top-up before opening new claims. The daily top-up adds only missing past dates from the same pinned stream. Import and top-up use the normal hospital2 Gateway identity and require at least 700 MiB available.
+
+```powershell
 node benchmarks/ml-v2/demo-history/import.mjs --top-up
 ```
 
@@ -64,6 +70,8 @@ Invoke-RestMethod http://127.0.0.1:3312/health
 6. Repeat the verified-payment and phantom journeys twice each using fresh customers, amounts and diagnoses. The duplicate rule flags overlap for the same customer, hospital and service. A second same-day episode for that combination can require panel review even if the Oracle agrees.
 
 Record claim versions, request IDs and rounds, proof summaries, results, block heights, times and UI evidence. Compare an existing sequence-4 claim and certificate, verify one new payout dossier and compare all five peer heads at the end.
+
+The retained `bankOfficer` certificate lacks the `subjectId` required for independent v3 payment binding to `bank-demo`. The no-payment timeout, panel, corrected appeal and panel settlement were verified with the retained stack. The paid S-D round and automatic approval remain open pending a correctly scoped Bank identity. [Close-out evidence](../results/ml-phase3-history-closeout-2026-11-30.md)
 
 ## Recovery
 

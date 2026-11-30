@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-30",
+  "postExposure": true,
+  "manifestSha256": "a5582f211e9d28ff7c3cd3ff37fbe718abad87b8fe2d449b863c2c540895e1e9",
+  "gateSha256": "cdd9ba615b997afc7a8425fec1d17c6ab1730602de432bc1cb0173e6c1e16696",
+  "nearDuplicateRiskScoreUnits": 126666667,
+  "nearDuplicateDecision": "REQUEST_EVIDENCE",
+  "decision": "Accept the frozen history import on the ordinary-case results and retain the original failed control result unchanged.",
+  "reason": "The model alone did not route this one case to panel review. REQUEST_EVIDENCE cannot authorize payment, and the claim still needs independent S-D payment within 180 seconds or it closes to the panel. The two ordinary cases were in distribution and below the fixed risk threshold."
+}

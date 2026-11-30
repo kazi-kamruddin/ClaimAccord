@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import { e4ThresholdUnits, evaluatorE4Hash } from "../../../services/oracle-worker/src/v3/release.mjs";
 import { validateGate, writeMissing } from "./import.mjs";
 import { addDays, benignSiteRecords, generatorIdentities, hashRows, ledgerDate,
   missingEpisodes, parameters, planHistory, preregisterCases, sha256 } from "./plan.mjs";
@@ -49,6 +50,33 @@ test("repeat intake does not submit existing deterministic episode IDs", async (
 });
 
 test("a failed or different offline gate blocks history intake", () => {
-  assert.throws(() => validateGate({ pass: false, manifestSha256: sha256(manifestBytes) }, manifestBytes, manifest), /no passing result/);
-  assert.throws(() => validateGate({ pass: true, manifestSha256: "different" }, manifestBytes, manifest), /no passing result/);
+  assert.throws(() => validateGate({ pass: false, manifestSha256: sha256(manifestBytes) }, manifestBytes, manifest), /identity differs/);
+  assert.throws(() => validateGate({ pass: true, manifestSha256: "different" }, manifestBytes, manifest), /identity differs/);
+});
+
+test("the post-result decision preserves the control and still requires both ordinary cases to pass", async () => {
+  const decision = JSON.parse(await readFile(new URL("./owner-decision.json", import.meta.url)));
+  const gate = {
+    pass: false,
+    manifestSha256: sha256(manifestBytes),
+    rowsSha256: manifest.history.rowsSha256,
+    snapshotSha256: manifest.baseline.snapshotSha256,
+    evaluatorIdentity: evaluatorE4Hash,
+    e4ThresholdUnits,
+    after: [
+      ...manifest.cases.ordinary.map(({ name }) => ({
+        case: name, ood: false, riskScoreUnits: e4ThresholdUnits - 1, decision: "REQUEST_EVIDENCE",
+      })),
+      { case: manifest.cases.suspicious.name, ood: false, riskScoreUnits: decision.nearDuplicateRiskScoreUnits,
+        decision: decision.nearDuplicateDecision },
+    ],
+  };
+  const acceptance = { decision, gateSha256: decision.gateSha256 };
+  assert.doesNotThrow(() => validateGate(gate, manifestBytes, manifest, acceptance));
+  assert.throws(() => validateGate(gate, manifestBytes, manifest, { ...acceptance, gateSha256: "different" }), /post-result owner decision/);
+  gate.after[0].ood = true;
+  assert.throws(() => validateGate(gate, manifestBytes, manifest, acceptance), /post-result owner decision/);
+  gate.after[0].ood = false;
+  gate.after[1].riskScoreUnits = e4ThresholdUnits;
+  assert.throws(() => validateGate(gate, manifestBytes, manifest, acceptance), /post-result owner decision/);
 });
