@@ -19,12 +19,13 @@ const publicationMessages: Record<string, string> = {
   HISTORICAL_SOURCE_REQUIRES_MANUAL_PROCESSING: "This claim already has historical source records.",
 };
 
-export async function publishMedicalClaimSources(claimId: string, claimVersion: number): Promise<PublishedSourcePin[]> {
+export async function publishMedicalClaimSources(claimId: string, claimVersion: number, v3 = false): Promise<PublishedSourcePin[]> {
+  const prefix = v3 ? "/v3" : "";
   const token = process.env.ORACLE_REGISTRY_API_TOKEN;
   if (!token) throw new Error("The local medical source publisher is not configured.");
   let response: Response;
   try {
-    response = await fetch("http://127.0.0.1:3411/publish-medical", {
+    response = await fetch(`http://127.0.0.1:3411${prefix}/publish-medical`, {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ claimId, claimVersion }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(180_000),
     });
@@ -48,7 +49,7 @@ export async function publishMedicalClaimSources(claimId: string, claimVersion: 
   for (let attempt = 0; attempt < 6; attempt++) {
     const available = await Promise.all(pins.map(async pin => {
       try {
-        const mirror = await fetch(`http://127.0.0.1:${issuerPorts[pin.issuerId]}/health`, {
+        const mirror = await fetch(`http://127.0.0.1:${issuerPorts[pin.issuerId]}${prefix}/health`, {
           cache: "no-store", redirect: "error", signal: AbortSignal.timeout(1_000),
         });
         return mirror.ok && (await mirror.json()).feedVersion >= pin.feedVersion;

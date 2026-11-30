@@ -973,10 +973,14 @@ export const ledger = {
     );
   },
 
+  medicalOracleProtocol() {
+    return evaluate<{ protocolVersion: string; policyVersion?: string }>("insurerAdmin", "ReadMedicalOracleProtocol");
+  },
+
   async supportsMedicalOracleV2() {
     if (process.env.FABRIC_CHANNEL_NAME !== "insurance-dev-lite-190") return false;
     try {
-      return (await evaluate<{ protocolVersion: string }>("insurerAdmin", "ReadMedicalOracleProtocol")).protocolVersion === "v2";
+      return (await this.medicalOracleProtocol()).protocolVersion === "v2";
     } catch {
       return false;
     }

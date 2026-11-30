@@ -121,15 +121,30 @@ try { process.exitCode = rows.every(binds) ? 0 : 1; } catch { process.exitCode =
     require(result.returncode == 0, "Invalid Oracle source anchor signature")
 
 
+V3_POLICY = "verify-before-pay-v3"
+E4_IDENTITY = "51695fae7d7f026a3c096f35217c1037a041d368b126fd8181b060bc13f68e83"
+E4_THRESHOLD = 170731707
+
+
 def verify_manifest(dossier, request):
+    v3 = request.get("policyVersion") == V3_POLICY
+    protocol = "oracle-v3" if v3 else "oracle-v2"
+    policy = V3_POLICY if v3 else "diagnostic-v1"
+    if v3:
+        require(request.get("modelVersion") == "fabric-ebm-synthetic-e4" and request.get("modelHash") == E4_IDENTITY
+                and request.get("thresholdUnits") == E4_THRESHOLD and request.get("evidenceRound") in (1, 2),
+                "Oracle v3 release or round differs")
     manifest = request.get("manifest")
     require(type(manifest) is dict and set(manifest) == {"schema", "requestedAt", "pins"} and
-            manifest["schema"] == "oracle-v2-source-manifest-v1" and manifest["requestedAt"] == request.get("requestedAt") and
-            digest("oracle-v2:manifest", manifest) == request.get("manifestHash") and request.get("policyVersion") == "diagnostic-v1",
+            manifest["schema"] == f"{protocol}-source-manifest-v1" and manifest["requestedAt"] == request.get("requestedAt") and
+            digest(f"{protocol}:manifest", manifest) == request.get("manifestHash") and request.get("policyVersion") == policy,
             "Oracle request manifest pinning differs")
     pinned = manifest["pins"]
-    require(type(pinned) is list and len(pinned) == 3, "Oracle diagnostic manifest requires three sources")
-    feeds = dossier.get("oracleSourceFeeds", [])
+    kinds_expected = ["CLAIMANT_RECEIPT", "HOSPITAL_HIS", "REGULATOR"]
+    if v3 and request["evidenceRound"] == 2 and request.get("commitDeadline"):
+        kinds_expected.append("PAYMENT")
+    require(type(pinned) is list and len(pinned) == len(kinds_expected), "Oracle diagnostic manifest has the wrong source count")
+    feeds = dossier.get("oracleV3SourceFeeds" if v3 else "oracleSourceFeeds", [])
     issuers = dossier.get("oracleSourceIssuers", [])
     ids, kinds, signatures = [], [], []
     requested = instant(manifest["requestedAt"])
@@ -152,8 +167,8 @@ def verify_manifest(dossier, request):
         require(matching(HASH, body["coverageHash"]), "Invalid Oracle coverage hash")
         signature_bytes(issuer["ed25519PublicKey"])
         signature_bytes(anchor["signature"], 64)
-        signatures.append([issuer["ed25519PublicKey"], digest("oracle-v2:anchor", body), anchor["signature"]])
-    require(ids == sorted(set(ids)) and sorted(kinds) == ["CLAIMANT_RECEIPT", "HOSPITAL_HIS", "REGULATOR"], "Oracle sources are not the diagnostic policy's three authorities")
+        signatures.append([issuer["ed25519PublicKey"], digest(f"{protocol}:anchor", body), anchor["signature"]])
+    require(ids == sorted(set(ids)) and sorted(kinds) == sorted(kinds_expected), "Oracle sources are not the diagnostic policy's three authorities")
     verify_signatures(signatures)
 
 

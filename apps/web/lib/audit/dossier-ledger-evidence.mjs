@@ -210,14 +210,17 @@ export async function readDossierLedgerEvidence({ contract, qscc, channel, chain
     }
     if (!payoutBreakdown) throw new Error("Payout breakdown does not reproduce the certificate commitment");
   }
-  const pins = oracleRequests.filter(request => request.protocolVersion === "v2").flatMap(request => request.manifest.pins);
-  async function readPinned(versionField, transaction) {
+  const pinned = oracleRequests.filter(request => request.protocolVersion === "v2");
+  const legacyPins = pinned.filter(request => request.policyVersion !== "verify-before-pay-v3").flatMap(request => request.manifest.pins);
+  const v3Pins = pinned.filter(request => request.policyVersion === "verify-before-pay-v3").flatMap(request => request.manifest.pins);
+  async function readPinned(pins, versionField, transaction) {
     const keys = new Map(pins.map(pin => [`${pin.issuerId}:${pin[versionField]}`, pin]));
     return Promise.all([...keys.values()].map(pin => evaluate(transaction, pin.issuerId, String(pin[versionField]))));
   }
-  const sourceEvidence = pins.length ? {
-    oracleSourceIssuers: await readPinned("keyVersion", "ReadSourceIssuer"),
-    oracleSourceFeeds: await readPinned("feedVersion", "ReadSourceFeed"),
+  const sourceEvidence = pinned.length ? {
+    oracleSourceIssuers: await readPinned([...legacyPins, ...v3Pins], "keyVersion", "ReadSourceIssuer"),
+    oracleSourceFeeds: await readPinned(legacyPins, "feedVersion", "ReadSourceFeed"),
+    ...(v3Pins.length ? { oracleV3SourceFeeds: await readPinned(v3Pins, "feedVersion", "ReadOracleV3SourceFeed") } : {}),
   } : {};
   return { oracleReveals: oracleResults.map(({ id }) => revealsById.get(id)), certificateWrite, auditSampling, payoutBreakdown, ...sourceEvidence };
 }

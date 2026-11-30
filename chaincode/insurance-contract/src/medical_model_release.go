@@ -62,6 +62,10 @@ func (c *Contract) RegisterMedicalModelRelease(ctx contractapi.TransactionContex
 	if err := validateHash("artifactHash", artifactHash); err != nil {
 		return nil, err
 	}
+	if modelVersion == medicalModelE4 && (artifactHash != medicalE4Identity || task != "ROUTING" ||
+		featureSchema != "fabric-live-40-v1" || calibrationVersion != "isotonic-integer-v1") {
+		return nil, fmt.Errorf("E4 release does not match the frozen Task C routing contract")
+	}
 	if task != "ROUTING" && task != "ADVISORY" {
 		return nil, fmt.Errorf("intended task must be ROUTING or ADVISORY")
 	}
@@ -323,7 +327,7 @@ func (c *Contract) ListMedicalModelReleases(ctx contractapi.TransactionContextIn
 
 func (c *Contract) requireActiveMedicalV2Release(ctx contractapi.TransactionContextInterface) (*MedicalModelRelease, error) {
 	release, err := c.ReadActiveMedicalModelRelease(ctx)
-	if err != nil || release.Status != "ACTIVE" || (release.ModelVersion != medicalModelE2 && release.ModelVersion != medicalModelE3) || release.GovernanceVersion < 2 {
+	if err != nil || release.Status != "ACTIVE" || (release.ModelVersion != medicalModelE2 && release.ModelVersion != medicalModelE3 && release.ModelVersion != medicalModelE4) || release.GovernanceVersion < 2 {
 		return nil, fmt.Errorf("active Oracle v2 routing release is unavailable")
 	}
 	return release, nil

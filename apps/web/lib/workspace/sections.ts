@@ -122,7 +122,7 @@ export const workspaceSections: Record<FabricRole, readonly WorkspaceSection[]> 
     { id: "payouts", label: "Payouts", title: "Payouts", icon: "payouts",
       description: "Authorised claim payouts and benefit payments.",
       formTitle: "Payout instruction",
-      operations: ["confirmSettlement", "confirmBenefitPayment"] },
+      operations: ["confirmSettlement", "confirmBenefitPayment", "confirmPatientPayment"] },
     { id: "notifications", label: "Notifications", title: "Notifications", icon: "notifications",
       description: "Customer email deliveries and recent ledger events." },
     { id: "records", label: "Records", title: "Records", icon: "records",

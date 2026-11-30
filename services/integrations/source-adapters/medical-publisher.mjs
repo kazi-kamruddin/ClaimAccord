@@ -14,7 +14,7 @@ export function hospitalInvoiceRecordId(claimId, version) {
   return "his-" + publicationKey(claimId, version);
 }
 
-function invoiceRecord(source, existing) {
+export function invoiceRecord(source, existing) {
   const { claimId, claimVersion, service, serviceDate, invoiceDate, admissionDate, dischargeDate,
     diagnosisCode, billMinor, invoiceHash, invoiceNumber } = source;
   const recordId = hospitalInvoiceRecordId(claimId, claimVersion);
@@ -24,7 +24,7 @@ function invoiceRecord(source, existing) {
       dischargeDate, diagnosisCode, billMinor, invoiceHash, invoiceNumber } };
 }
 
-function receiptRecord({ claimId, claimVersion, receipt }, invoice) {
+export function receiptRecord({ claimId, claimVersion, receipt }, invoice) {
   if (!receipt) return null;
   if (receipt.derivedFrom !== invoice.recordId || receipt.hospitalId !== hospitalId) {
     throw sourceError("RECEIPT_SOURCE_LINK_INVALID");
@@ -36,7 +36,7 @@ function receiptRecord({ claimId, claimVersion, receipt }, invoice) {
       invoiceRecordId: invoice.recordId, invoiceNumber: receipt.invoiceNumber } };
 }
 
-function feedMatchesAnchor(feed, anchor) {
+export function feedMatchesAnchor(feed, anchor) {
   return anchor?.issuerId === feed.issuerId && anchor.feedVersion === feed.feedVersion &&
     anchor.keyVersion === feed.keyVersion && anchor.root === feed.merkleRoot &&
     anchor.effectiveAt === feed.issuedAt && anchor.signature === feed.anchorSignature;

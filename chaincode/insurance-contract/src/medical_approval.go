@@ -50,7 +50,8 @@ func (c *Contract) ActivateMedicalApprovalCertificates(ctx contractapi.Transacti
 }
 
 func usesMedicalApprovalCertificates(ctx contractapi.TransactionContextInterface) bool {
-	return ctx.GetStub().GetChannelID() == medicalDevLiteChannel
+	channel := ctx.GetStub().GetChannelID()
+	return channel == medicalDevLiteChannel || channel == medicalSequenceFiveScratchChannel
 }
 
 type ApprovalCertificate struct {
@@ -172,10 +173,19 @@ func (c *Contract) deriveMedicalApproval(ctx contractapi.TransactionContextInter
 		cert.ManifestHash, cert.FactVectorHash, cert.Decision, cert.PolicyVersion =
 			request.ManifestHash, request.FactVectorHash, request.Decision, request.PolicyVersion
 		if !oracleV2Hash.MatchString(cert.ManifestHash) || !oracleV2Hash.MatchString(cert.FactVectorHash) ||
-			cert.FactVectorHash != cert.OracleResultHash || cert.Decision != "AUTO_APPROVE" || cert.PolicyVersion != oracleV2Policy {
-			return nil, fmt.Errorf("certificate requires a valid Oracle v2 decision")
+			cert.FactVectorHash != cert.OracleResultHash || cert.Decision != "AUTO_APPROVE" ||
+			(cert.PolicyVersion != oracleV2Policy && cert.PolicyVersion != oracleV3Policy) {
+			return nil, fmt.Errorf("certificate requires a valid pinned Oracle decision")
 		}
-		domain += ":oracle-v2"
+		if cert.PolicyVersion == oracleV3Policy {
+			if request.ModelVersion != medicalModelE4 || request.ModelHash != medicalE4Identity ||
+				request.FactVectorJSON == "" || oracleV2HashCanonical("oracle-v3:vector", request.FactVectorJSON) != request.FactVectorHash {
+				return nil, fmt.Errorf("certificate requires a verified Oracle v3 transcript")
+			}
+			domain += ":oracle-v3"
+		} else {
+			domain += ":oracle-v2"
+		}
 		values = append(values, cert.ManifestHash, cert.FactVectorHash, cert.Decision, cert.PolicyVersion)
 	}
 	cert.Hash = canonicalProtocolHash(domain, values...)

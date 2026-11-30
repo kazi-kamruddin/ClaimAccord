@@ -21,6 +21,9 @@ func (c *Contract) ReadMedicalClaimEscalationDeadline(ctx contractapi.Transactio
 	if err != nil {
 		return "", err
 	}
+	if request != nil && request.PolicyVersion == oracleV3Policy && request.Status == "PENDING" {
+		return request.RevealDeadline, nil
+	}
 	due, _, err := c.medicalEscalationDue(ctx, claim, request)
 	if err != nil {
 		return "", err
@@ -69,6 +72,9 @@ func (c *Contract) EscalateStalledMedicalClaim(ctx contractapi.TransactionContex
 	request, err := c.medicalApprovalRequest(ctx, claim)
 	if err != nil {
 		return nil, err
+	}
+	if request != nil && request.PolicyVersion == oracleV3Policy && request.Status == "PENDING" {
+		return nil, fmt.Errorf("finalize the Oracle timeout before escalating the medical v3 claim")
 	}
 	due, auditPeriod, err := c.medicalEscalationDue(ctx, claim, request)
 	if err != nil {

@@ -73,7 +73,27 @@ func (c *Contract) PrepareMedicalReview(ctx contractapi.TransactionContextInterf
 					return nil, err
 				}
 			}
-			claim.CurrentReviewID, claim.AuditorDecisionID, claim.Status = "", "", "MEDICAL_REVIEW_REQUIRED"
+			claim.CurrentReviewID, claim.AuditorDecisionID = "", ""
+			if request.PolicyVersion == oracleV3Policy {
+				if claim.Status == "APPROVED" || claim.Status == "SETTLEMENT_AUTHORIZED" {
+					now, err := ledgerTimestamp(ctx)
+					if err != nil {
+						return nil, err
+					}
+					if err := routeMedicalV3Panel(ctx, claim, now); err != nil {
+						return nil, err
+					}
+					claim.UpdatedAt = now
+				}
+				if claim.Status == "HELD" {
+					if err := overwriteAsset(ctx, "claim", claim.ID, claim); err != nil {
+						return nil, err
+					}
+					return nil, emit(ctx, "MedicalClaimHeld", claim)
+				}
+			} else {
+				claim.Status = "MEDICAL_REVIEW_REQUIRED"
+			}
 		}
 	}
 	if usesMedicalApprovalCertificates(ctx) && claim.EpisodeID != "" && claim.CurrentOracleRequestID == "" &&
@@ -84,6 +104,22 @@ func (c *Contract) PrepareMedicalReview(ctx contractapi.TransactionContextInterf
 		}
 		if release.Status == "HELD" {
 			claim.MedicalHeldReleaseID, claim.Status = release.ID, "MEDICAL_REVIEW_REQUIRED"
+			if release.ModelVersion == medicalModelE4 {
+				now, err := ledgerTimestamp(ctx)
+				if err != nil {
+					return nil, err
+				}
+				if err := routeMedicalV3Panel(ctx, claim, now); err != nil {
+					return nil, err
+				}
+				if claim.Status == "HELD" {
+					claim.UpdatedAt = now
+					if err := overwriteAsset(ctx, "claim", claim.ID, claim); err != nil {
+						return nil, err
+					}
+					return nil, emit(ctx, "MedicalClaimHeld", claim)
+				}
+			}
 		}
 	}
 	if claim.EpisodeID == "" || claim.CurrentReviewID != "" || (claim.Status != "ORACLE_FAILED" && claim.Status != "MEDICAL_REVIEW_REQUIRED") {

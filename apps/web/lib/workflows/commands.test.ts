@@ -6,6 +6,9 @@ describe("workflow command boundary", () => {
     expect(canExecute("policyholder", "submitClaim")).toBe(true);
     expect(canExecute("policyholder", "authorizeSettlement")).toBe(false);
     expect(canExecute("bankOfficer", "confirmSettlement")).toBe(true);
+    expect(canExecute("bankOfficer", "confirmPatientPayment")).toBe(true);
+    expect(canExecute("insurerAdmin", "confirmPatientPayment")).toBe(false);
+    expect(canExecute("hospitalOfficer", "confirmPatientPayment")).toBe(false);
     expect(canExecute("policyholder", "acquirePolicy")).toBe(true);
     expect(canExecute("policyholder", "reviewBankMandate")).toBe(false);
     expect(canExecute("bankOfficer", "recordPremiumAdjustment")).toBe(true);

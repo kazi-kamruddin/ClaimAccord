@@ -29,7 +29,7 @@ export const operationsByRole = {
   policyholder: ["acquirePolicy", "requestBankAccountLink", "cancelBankAccountLink", "requestBankMandate", "cancelBankMandate", "setBeneficiaries", "submitBenefitRequest", "renewPolicy", "cancelPolicy", "submitClaim", "registerClaimPrivacyPresentation", "submitClaimAppeal", "grantEvidenceAccess", "revokeEvidenceAccess"],
   hospitalOfficer: ["createHospitalInvoice", "updateHospitalInvoice", "recordHospitalModelFacts"],
   auditor: ["recordAuditorDecision"],
-  bankOfficer: ["openBankAccount", "reviewBankAccountLink", "adjustBankAccountBalance", "reviewBankMandate", "recordPremiumAdjustment", "processPremiumCollection", "expireBankMandate", "confirmBenefitPayment", "confirmSettlement"],
+  bankOfficer: ["openBankAccount", "reviewBankAccountLink", "adjustBankAccountBalance", "reviewBankMandate", "recordPremiumAdjustment", "processPremiumCollection", "expireBankMandate", "confirmBenefitPayment", "confirmSettlement", "confirmPatientPayment"],
 } as const satisfies Record<FabricRole, readonly WorkflowOperation[]>;
 
 export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefinition> = {
@@ -493,6 +493,11 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
       { name: "destinationAccountId", label: "Claimant destination account", placeholder: "showcase-customer-account" },
     ],
   },
+  confirmPatientPayment: {
+    label: "Confirm patient payment",
+    description: "Confirm a Bank-verified payment for a claim awaiting independent evidence.",
+    fields: [{ name: "claimId", label: "Claim ID" }, { name: "claimVersion", label: "Claim version" }],
+  },
   confirmSettlement: {
     label: "Confirm settlement",
     description: "Execute the authorized BDT payout atomically between the simulated Bank accounts.",
@@ -594,6 +599,7 @@ export function createWorkflowFormValues(
     finalizeExpiredReview: { reviewId: "" },
     recordAuditorDecision: { reviewId: "", decisionId: generatedId("decision", idFactory), outcome: "APPROVE", reasonText: "" },
     authorizeSettlement: { settlementId: generatedId("settlement", idFactory), claimId: "", sourceAccountId: "bank-insurer-premium", destinationAccountId: "showcase-customer-account" },
+    confirmPatientPayment: { claimId: "", claimVersion: "" },
     confirmSettlement: { settlementId: "", transferId: generatedId("payout-transfer", idFactory), bankReferenceText: "" },
   };
   return defaults[operation];
@@ -963,6 +969,13 @@ export async function buildWorkflowCommand(
         claimId: required(values, "claimId", "Claim ID"),
         sourceAccountId: required(values, "sourceAccountId", "Insurer source account"),
         destinationAccountId: required(values, "destinationAccountId", "Claimant destination account"),
+      };
+      break;
+    case "confirmPatientPayment":
+      command = {
+        operation,
+        claimId: required(values, "claimId", "Claim ID"),
+        claimVersion: Number(required(values, "claimVersion", "Claim version")),
       };
       break;
     case "confirmSettlement":

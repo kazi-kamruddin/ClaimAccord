@@ -403,7 +403,7 @@ export type OracleRequest = {
   policyVersion?: string;
   factVectorHash?: string;
   factVectorJSON?: string;
-  decision?: "AUTO_APPROVE" | "PANEL_REVIEW" | "INTEGRITY_FAIL";
+  decision?: "AUTO_APPROVE" | "PANEL_REVIEW" | "INTEGRITY_FAIL" | "REQUEST_EVIDENCE";
   assetType: "oracleRequest";
   schemaVersion: number;
   id: string;

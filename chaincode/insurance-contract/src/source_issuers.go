@@ -4,7 +4,6 @@ import (
 	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -229,7 +228,26 @@ func (c *Contract) AnchorSourceFeed(ctx contractapi.TransactionContextInterface,
 	if err != nil || active.IssuerID != id || active.KeyVersion != keyVersion {
 		return nil, fmt.Errorf("source feed key is not the current authority")
 	}
-	key, err := stateKey(ctx, "latestSourceFeed", id)
+	fields := map[string]any{"issuerId": id, "keyVersion": keyVersion, "feedVersion": feedVersion,
+		"root": root, "effectiveAt": effectiveAt, "coverageHash": coverageHash}
+	currentAsset, historyAsset := "latestSourceFeed", "sourceFeed"
+	legacyHash, err := oracleV2Digest("oracle-v2:anchor", fields)
+	if err != nil {
+		return nil, err
+	}
+	if !verifyOracleSourceSignature(issuer.PublicKey, signature, legacyHash) {
+		envelopeHash, err := oracleV2Digest("oracle-v3:anchor", fields)
+		if err != nil || !verifyOracleSourceSignature(issuer.PublicKey, signature, envelopeHash) {
+			return nil, fmt.Errorf("invalid source feed signature")
+		}
+		if issuer.Kind == "PAYMENT" {
+			if _, err := requireIdentity(ctx, "BankMSP", "bankOfficer"); err != nil {
+				return nil, err
+			}
+		}
+		currentAsset, historyAsset = oracleV3LatestFeed, oracleV3Feed
+	}
+	key, err := stateKey(ctx, currentAsset, id)
 	if err != nil {
 		return nil, err
 	}
@@ -247,27 +265,16 @@ func (c *Contract) AnchorSourceFeed(ctx contractapi.TransactionContextInterface,
 			return nil, fmt.Errorf("duplicate source feed or version rollback")
 		}
 	}
-	digest, err := oracleV2Digest("oracle-v2:anchor", map[string]any{"issuerId": id, "keyVersion": keyVersion, "feedVersion": feedVersion,
-		"root": root, "effectiveAt": effectiveAt, "coverageHash": coverageHash})
-	if err != nil {
-		return nil, err
-	}
-	bytes, _ := hex.DecodeString(digest)
-	sig, sigErr := base64.RawURLEncoding.Strict().DecodeString(signature)
-	public, keyErr := sourceEd25519Key(issuer.PublicKey)
-	if sigErr != nil || keyErr != nil || base64.RawURLEncoding.EncodeToString(sig) != signature || !ed25519.Verify(public, bytes, sig) {
-		return nil, fmt.Errorf("invalid source feed signature")
-	}
 	submitter, err := ctx.GetClientIdentity().GetID()
 	if err != nil {
 		return nil, err
 	}
 	feed := &SourceFeed{SourceFeedPin: SourceFeedPin{IssuerID: id, KeyVersion: keyVersion, FeedVersion: feedVersion, Root: root,
 		EffectiveAt: effectiveAt, AnchoredAt: now.Format(time.RFC3339Nano)}, CoverageHash: coverageHash, Signature: signature, Submitter: submitter}
-	if err := putState(ctx, "sourceFeed", sourceKey(id, feedVersion), feed); err != nil {
+	if err := putState(ctx, historyAsset, sourceKey(id, feedVersion), feed); err != nil {
 		return nil, err
 	}
-	if err := overwriteAsset(ctx, "latestSourceFeed", id, feed); err != nil {
+	if err := overwriteAsset(ctx, currentAsset, id, feed); err != nil {
 		return nil, err
 	}
 	return feed, emit(ctx, "SourceFeedAnchored", feed)

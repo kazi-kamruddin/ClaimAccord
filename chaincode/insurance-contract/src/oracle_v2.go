@@ -13,12 +13,18 @@ const oracleV2CommitWindow = 60 * time.Second
 const oracleV2RevealWindow = 120 * time.Second
 
 type MedicalOracleProtocol struct {
+	PolicyVersion   string `json:"policyVersion,omitempty" metadata:",optional"`
 	ProtocolVersion string `json:"protocolVersion"`
 }
 
 func (c *Contract) ReadMedicalOracleProtocol(ctx contractapi.TransactionContextInterface) (*MedicalOracleProtocol, error) {
 	if usesMedicalApprovalCertificates(ctx) {
-		return &MedicalOracleProtocol{ProtocolVersion: "v2"}, nil
+		protocol := &MedicalOracleProtocol{ProtocolVersion: "v2"}
+		release, err := c.ReadActiveMedicalModelRelease(ctx)
+		if err == nil && release.Status == "ACTIVE" && release.ModelVersion == medicalModelE4 {
+			protocol.PolicyVersion = oracleV3Policy
+		}
+		return protocol, nil
 	}
 	return &MedicalOracleProtocol{ProtocolVersion: "v1"}, nil
 }
@@ -56,7 +62,17 @@ func (c *Contract) RequestOracleVerificationV2(ctx contractapi.TransactionContex
 		return nil, err
 	}
 	waits := timingWaits(profile.Profile)
-	manifest, manifestHash, err := buildOracleV2Manifest(ctx, claim.HospitalID, now)
+	release, err := c.requireActiveMedicalV2Release(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var manifest *OracleV2Manifest
+	var manifestHash string
+	if release.ModelVersion == medicalModelE4 {
+		manifest, manifestHash, err = medicalV3Manifest(claim.HospitalID, now, ctx)
+	} else {
+		manifest, manifestHash, err = buildOracleV2Manifest(ctx, claim.HospitalID, now)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -82,10 +98,6 @@ func (c *Contract) RequestOracleVerificationV2(ctx contractapi.TransactionContex
 	if valid < 2 {
 		return nil, fmt.Errorf("active medical Oracle roster has fewer than two eligible subjects")
 	}
-	release, err := c.requireActiveMedicalV2Release(ctx)
-	if err != nil {
-		return nil, err
-	}
 	verification, err := c.bindMedicalOracle(ctx, claim, requestID)
 	if err != nil {
 		return nil, err
@@ -99,7 +111,15 @@ func (c *Contract) RequestOracleVerificationV2(ctx contractapi.TransactionContex
 		TimingProfile: profile.Profile, CommitDeadline: now.Add(waits.commit).Format(time.RFC3339Nano),
 		RevealDeadline: now.Add(waits.commit + waits.reveal).Format(time.RFC3339Nano),
 	}
-	if release.ModelVersion == medicalModelE3 {
+	if release.ModelVersion == medicalModelE4 {
+		policy, err := readMedicalV3Policy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		request.PolicyVersion, request.EvidenceRound, request.ThresholdUnits = oracleV3Policy, 1, medicalE4Threshold
+		request.EvidenceWindowSeconds = policy.EvidenceWindowSeconds
+	}
+	if release.ModelVersion == medicalModelE3 || release.ModelVersion == medicalModelE4 {
 		if episode.DigestVersion != 2 {
 			return nil, fmt.Errorf("E3 requires a nonce-bound current medical episode revision")
 		}
@@ -236,21 +256,39 @@ func (c *Contract) RevealOracleResultV2(ctx contractapi.TransactionContextInterf
 	if !oracleV2Hash.MatchString(diagnosticsHash) {
 		return nil, fmt.Errorf("invalid worker diagnostics hash")
 	}
-	vector, err := parseOracleV2FactVector(encoded)
-	if err != nil {
-		return nil, err
-	}
-	if vector.ClaimID != claim.ID || vector.ClaimVersion != claim.Version || vector.ManifestHash != request.ManifestHash || vector.PolicyVersion != request.PolicyVersion {
-		return nil, fmt.Errorf("Oracle v2 fact vector does not match pinned request")
-	}
-	derived, err := oracleV2Decision(vector)
-	if err != nil || decision != derived {
-		return nil, fmt.Errorf("Oracle v2 decision does not match facts")
-	}
-	hash := oracleV2FactVectorHash(encoded)
-	expected, err := oracleV2Commitment(ctx.GetStub().GetChannelID(), requestID, claim.Version, subject, hash, decision, salt)
-	if err != nil {
-		return nil, err
+	var hash, expected string
+	codeVersion := "V2"
+	if request.PolicyVersion == oracleV3Policy {
+		vector, err := parseOracleV3Vector(encoded, claim, request)
+		if err != nil {
+			return nil, err
+		}
+		if decision != c.deriveOracleV3Decision(ctx, claim, request, vector) {
+			return nil, fmt.Errorf("Oracle v3 decision does not match verified evidence")
+		}
+		codeVersion = "V3"
+		hash = oracleV2HashCanonical("oracle-v3:vector", encoded)
+		expected, err = oracleV3Commitment(ctx.GetStub().GetChannelID(), requestID, claim.Version, subject, hash, decision, salt)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		vector, err := parseOracleV2FactVector(encoded)
+		if err != nil {
+			return nil, err
+		}
+		if vector.ClaimID != claim.ID || vector.ClaimVersion != claim.Version || vector.ManifestHash != request.ManifestHash || vector.PolicyVersion != request.PolicyVersion {
+			return nil, fmt.Errorf("Oracle v2 fact vector does not match pinned request")
+		}
+		derived, err := oracleV2Decision(vector)
+		if err != nil || decision != derived {
+			return nil, fmt.Errorf("Oracle v2 decision does not match facts")
+		}
+		hash = oracleV2FactVectorHash(encoded)
+		expected, err = oracleV2Commitment(ctx.GetStub().GetChannelID(), requestID, claim.Version, subject, hash, decision, salt)
+		if err != nil {
+			return nil, err
+		}
 	}
 	commitment, err := c.ReadOracleCommitment(ctx, oracleSubmissionID(requestID, subject))
 	if err != nil || commitment.CommitmentHash != expected || commitment.OracleIdentity != identity {
@@ -265,7 +303,7 @@ func (c *Contract) RevealOracleResultV2(ctx contractapi.TransactionContextInterf
 	result := &OracleResult{
 		AssetType: "oracleResult", SchemaVersion: SchemaVersion, ID: oracleSubmissionID(requestID, subject),
 		RequestID: requestID, ClaimID: claim.ID, ClaimVersion: claim.Version, OracleID: subject, OracleIdentity: identity,
-		ModelVersion: request.ModelVersion, Verified: verified, VerificationCode: "V2:" + decision + ":" + hash, ResultHash: hash,
+		ModelVersion: request.ModelVersion, Verified: verified, VerificationCode: codeVersion + ":" + decision + ":" + hash, ResultHash: hash,
 		ProtocolVersion: "v2", WorkerDiagnosticsHash: diagnosticsHash, FactVectorJSON: encoded, Decision: decision, CreatedAt: now.Format(time.RFC3339Nano),
 	}
 	if err := putState(ctx, "oracleResult", result.ID, result); err != nil {
@@ -309,7 +347,11 @@ func (c *Contract) RevealOracleResultV2(ctx contractapi.TransactionContextInterf
 	}
 	if matching >= request.RequiredConfirmations {
 		request.FactVectorHash, request.Decision, request.FactVectorJSON = hash, decision, encoded
-		err = c.finalizeOracleRequest(ctx, request, claim, verified, hash, result.VerificationCode, result.CreatedAt)
+		if request.PolicyVersion == oracleV3Policy && decision == "REQUEST_EVIDENCE" {
+			err = c.openMedicalEvidenceRound(ctx, claim, request, hash, result.VerificationCode, result.CreatedAt)
+		} else {
+			err = c.finalizeOracleRequest(ctx, request, claim, verified, hash, result.VerificationCode, result.CreatedAt)
+		}
 	} else if request.RevealCount == request.ExpectedResponses {
 		err = c.finalizeOracleRequest(ctx, request, claim, false, "", "CONFLICT", result.CreatedAt)
 	} else {

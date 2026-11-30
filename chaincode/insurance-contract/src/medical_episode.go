@@ -14,7 +14,7 @@ const medicalCandidateChannel = "insurance-medical-reimbursement"
 
 func isMedicalCandidate(ctx contractapi.TransactionContextInterface) bool {
 	channel := ctx.GetStub().GetChannelID()
-	return channel == medicalCandidateChannel || channel == medicalDevLiteChannel
+	return channel == medicalCandidateChannel || usesMedicalApprovalCertificates(ctx)
 }
 
 // Only the reference commitment, revision number and digest are public.

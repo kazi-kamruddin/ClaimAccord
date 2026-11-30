@@ -106,7 +106,10 @@ if ($R2Demo) {
 }
 
 $ports = @($definition.webPort, 3311, 3312, 3313, 3330)
-if ($R2Demo) { $ports += @($definition.r2Demo.directAdapterPorts) + @($definition.r2Demo.mirrorAdapterPorts) }
+if ($R2Demo) {
+    $ports += @($definition.r2Demo.directAdapterPorts) + @($definition.r2Demo.mirrorAdapterPorts)
+    if ($definition.chaincodeVersion -eq '1.10.0-ml') { $ports += 3414 }
+}
 $busy = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
 if ($busy.Count) { Report 'App ports' 'WARN' "Already in use: $($busy -join ', ') (an app may already be running)" } else { Report 'App ports' 'PASS' "$($ports -join ', ') are free" }
 

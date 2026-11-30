@@ -39,6 +39,8 @@ const PENDING_STATES = new Set([
   "MEDICAL_REVIEW_PREPARING",
   "MEDICAL_REVIEW_REQUIRED",
   "MEDICAL_AUDIT_PENDING",
+  "REQUEST_EVIDENCE",
+  "HELD",
   "MODEL_HELD",
   "DUE",
   "RETRY",
@@ -173,6 +175,8 @@ export function StatusBadge({
     model_held: "Model on hold",
     medical_audit_pending: "Held for random audit sampling",
     oracle_failed: "Oracle did not auto-approve",
+    request_evidence: "Awaiting independent payment evidence",
+    held: "Held: panel capacity",
   };
   const display = label ?? labels[statusSlug] ?? status.replaceAll("_", " ");
   return (

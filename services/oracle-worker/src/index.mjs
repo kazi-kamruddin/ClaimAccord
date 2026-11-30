@@ -95,7 +95,7 @@ async function registryForRequest(request) {
 }
 
 function retry(operation) {
-  return retryModule.withBoundedRetry(operation, config.retry);
+  return retryModule.withBoundedRetry(operation, { ...config.retry, stopping: () => stopping });
 }
 
 function delay(milliseconds) {
@@ -103,6 +103,7 @@ function delay(milliseconds) {
 }
 
 async function submitCommitment(request, commitmentHash) {
+  const submitForRequest = retryModule.bindOracleSubmissionDeadline(submit, request);
   return retry(async () => {
     const current = await evaluateOrNull("ReadOracleCommitment", `${request.id}:${config.oracleId}`);
     if (current) {
@@ -111,7 +112,7 @@ async function submitCommitment(request, commitmentHash) {
     }
     const latest = await evaluate("ReadOracleRequest", request.id);
     if (latest.status !== "PENDING" || Date.now() > Date.parse(latest.commitDeadline)) return null;
-    const result = await submit("SubmitOracleCommitment", request.id, commitmentHash);
+    const result = await submitForRequest("SubmitOracleCommitment", request.id, commitmentHash);
     const health = healthState.snapshot();
     await updateHealth({ counts: { commitments: health.counts.commitments + 1 } });
     return result;
@@ -140,6 +141,7 @@ async function waitForRevealPhase(requestId) {
 }
 
 async function submitReveal(request, assessment, resultHash, salt) {
+  const submitForRequest = retryModule.bindOracleSubmissionDeadline(submit, request);
   return retry(async () => {
     const current = await evaluateOrNull("ReadOracleResult", `${request.id}:${config.oracleId}`);
     if (current) {
@@ -150,7 +152,7 @@ async function submitReveal(request, assessment, resultHash, salt) {
     // failed submission. Do not retry a completed request and delay later work.
     const latest = await evaluate("ReadOracleRequest", request.id);
     if (latest.status !== "PENDING" || Date.now() > Date.parse(latest.revealDeadline)) return null;
-    const result = await submit(
+    const result = await submitForRequest(
       "RevealOracleResult",
       request.id,
       assessment.verified,
@@ -187,10 +189,19 @@ async function processRequest(requestId) {
   const currentClaim = await evaluate("ReadClaim", request.claimId);
   if (currentClaim.version !== request.claimVersion || currentClaim.currentOracleRequestId !== request.id) return;
   if (request.protocolVersion === "v2") {
-    const processRequest = request.modelVersion === "fabric-xgb-synthetic-e3"
-      ? (await import("./e3-worker.mjs")).processE3Request
-      : (await import("./v2/worker.mjs")).processV2Request;
-    await processRequest({ request, claim: currentClaim, config, runtime, evaluate, evaluateOrNull, submit, retry, waitForRevealPhase,
+    let processPinnedRequest;
+    switch (request.modelVersion) {
+      case "fabric-ebm-synthetic-e4":
+        processPinnedRequest = (await import("./v3/worker.mjs")).processE4Request;
+        break;
+      case "fabric-xgb-synthetic-e3":
+        processPinnedRequest = (await import("./e3-worker.mjs")).processE3Request;
+        break;
+      default:
+        processPinnedRequest = (await import("./v2/worker.mjs")).processV2Request;
+    }
+    await processPinnedRequest({ request, claim: currentClaim, config, runtime, evaluate, evaluateOrNull,
+      submit: retryModule.bindOracleSubmissionDeadline(submit, request), retry, waitForRevealPhase,
       saltFor: () => protocol.buildDeterministicSalt(runtime.privateKey, request.id, config.oracleId),
       log: code => log("warn", "Oracle v2 evaluation disposition", { requestId, code }),
     }).catch(error => {
@@ -303,7 +314,8 @@ async function processRequest(requestId) {
     if (request?.status === "PENDING" && Date.now() <= Date.parse(request.revealDeadline)) await submitReveal(request, assessment, resultHash, salt);
   }
   if (stopping) return;
-  if (config.fabric.channelName === devLiteProfile.channel && process.env.ORACLE_PROVIDER_SHADOW_RELEASE &&
+  if (process.env.ORACLE_PROVIDER_SHADOW_ENABLED === "true" && config.fabric.channelName === devLiteProfile.channel &&
+      process.env.ORACLE_PROVIDER_SHADOW_RELEASE &&
       process.env.ORACLE_PROVIDER_SHADOW_ARTIFACT && process.env.ORACLE_PROVIDER_SHADOW_CATALOG) {
     setImmediate(async () => {
       try {

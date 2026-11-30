@@ -99,7 +99,10 @@ if ($Onboarding -and -not $ReadOnly) {
 $secretPath = Join-Path $state 'app-secrets.json'
 $secretNames = 'AUTH_SECRET','OTP_SECRET','ORACLE_REGISTRY_API_TOKEN','EVENT_WORKER_SECRET','FABRIC_MEDICAL_REVIEW_NOTE_KEY','FABRIC_MEDICAL_REVIEW_REASON_KEY','BANKING_WORKER_SECRET','EMAIL_GATEWAY_TOKEN'
 if ($Onboarding -or $R2Demo) { $secretNames += 'CUSTOMER_WALLET_KEY','CUSTOMER_PII_KEY' }
-if ($R2Demo) { $secretNames = @($secretNames | Where-Object { $_ -ne 'EMAIL_GATEWAY_TOKEN' }) }
+if ($R2Demo) {
+    $secretNames = @($secretNames | Where-Object { $_ -ne 'EMAIL_GATEWAY_TOKEN' })
+    if ($definition.chaincodeVersion -eq '1.10.0-ml' -and -not $ReadOnly) { $secretNames += 'ORACLE_PAYMENT_PUBLISHER_TOKEN' }
+}
 $secret = [ordered]@{}
 if (Test-Path -LiteralPath $secretPath) {
     try { $settings = Get-Content -LiteralPath $secretPath -Raw | ConvertFrom-Json }
@@ -222,7 +225,12 @@ function Launch([string]$Name, [string]$Directory, [string[]]$Arguments) {
 }
 
 function Start-WebApp {
-    Launch 'web' $web $webArguments
+    try {
+        $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = if ($R2Demo -and $definition.chaincodeVersion -eq '1.10.0-ml' -and -not $ReadOnly) { $secret.ORACLE_PAYMENT_PUBLISHER_TOKEN } else { $null }
+        Launch 'web' $web $webArguments
+    } finally {
+        $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = $null
+    }
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
         try {
             $health = Invoke-RestMethod "$env:APP_ORIGIN/api/fabric/health" -TimeoutSec 5

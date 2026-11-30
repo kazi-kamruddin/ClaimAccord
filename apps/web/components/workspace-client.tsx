@@ -867,7 +867,8 @@ export function WorkspaceClient({
               else goTo("claims");
             }}>
               <span><strong>{claim.id}</strong><small>{claim.policyId}</small></span>
-              <StatusBadge status={claim.status} label={claim.status.replaceAll("_", " ")} />
+              <StatusBadge status={claim.status}
+                label={["REQUEST_EVIDENCE", "HELD"].includes(claim.status) ? undefined : claim.status.replaceAll("_", " ")} />
             </button>)}
             {showMore("recent", dashboard.recentClaims.length, "claims")}
           </div>}

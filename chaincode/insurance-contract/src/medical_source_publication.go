@@ -158,7 +158,13 @@ func (c *Contract) RequestPublishedMedicalOracleVerification(ctx contractapi.Tra
 	if err != nil {
 		return nil, err
 	}
-	manifest, _, err := buildOracleV2Manifest(ctx, claim.HospitalID, now)
+	release, _ := c.ReadActiveMedicalModelRelease(ctx)
+	var manifest *OracleV2Manifest
+	if release != nil && release.Status == "ACTIVE" && release.ModelVersion == medicalModelE4 {
+		manifest, _, err = medicalV3Manifest(claim.HospitalID, now, ctx)
+	} else {
+		manifest, _, err = buildOracleV2Manifest(ctx, claim.HospitalID, now)
+	}
 	if err != nil {
 		return nil, err
 	}

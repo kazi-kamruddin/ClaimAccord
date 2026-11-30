@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createFeed, recordProof, signBody, signRecord } from "./feed.mjs";
 import { fixture } from "./fixtures/generate.mjs";
+import { verifyOracleV3Feed } from "./feed-v3.mjs";
 import { createDevLiteMedicalPublisher } from "./medical-publisher.mjs";
+import { createDevLiteV3Publishers } from "./medical-publisher-v3.mjs";
 import { createFeedStore, mirrorFeeds, publishOnce } from "./store.mjs";
 
 export const issuers = Object.freeze({
@@ -25,7 +27,7 @@ const rootPattern = /^[a-f0-9]{64}$/;
 function credentials(tokens) {
   const values = oracleIds.map(id => tokens[id]);
   if (values.some(token => typeof token !== "string" || !/^[A-Za-z0-9._~-]{32,256}$/.test(token)) || new Set(values).size !== oracleIds.length) {
-    throw new Error("Configure a distinct 32–256 character bearer token for each Oracle subject");
+    throw new Error("Configure a distinct 32â€“256 character bearer token for each Oracle subject");
   }
   return oracleIds.map(id => [id, Buffer.from(tokens[id])]);
 }
@@ -59,10 +61,10 @@ function send(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
-function handleRequests({ store, issuerId, privateKey, subjects, publication }) {
-  async function chooseFeed(response, rawVersion) {
+function handleRequests({ store, v3Store, issuerId, privateKey, subjects, publication, v3Publication, paymentPublication }) {
+  async function chooseFeed(feedStore, response, rawVersion) {
     if (rawVersion === null || rawVersion === "latest") {
-      const latest = await store.latest(issuerId);
+      const latest = await feedStore.latest(issuerId);
       if (!latest) send(response, 409, { code: "FEED_NOT_AVAILABLE", latestFeedVersion: 0 });
       return latest;
     }
@@ -71,9 +73,9 @@ function handleRequests({ store, issuerId, privateKey, subjects, publication }) 
       send(response, 400, { code: "INVALID_FEED_VERSION" });
       return null;
     }
-    const feed = await store.read(issuerId, version);
+    const feed = await feedStore.read(issuerId, version);
     if (!feed) {
-      const latestFeedVersion = await store.latestVersion(issuerId);
+      const latestFeedVersion = await feedStore.latestVersion(issuerId);
       send(response, version > latestFeedVersion ? 409 : 404, { code: "FEED_NOT_AVAILABLE", latestFeedVersion });
     }
     return feed;
@@ -81,26 +83,42 @@ function handleRequests({ store, issuerId, privateKey, subjects, publication }) 
 
   return async function handle(request, response) {
     const url = new URL(request.url, "http://127.0.0.1");
-    if (request.method === "GET" && url.pathname === "/health") {
+    if (request.method === "GET" && url.pathname === "/v3/health" && v3Store) {
+      const feedVersion = await v3Store.latestVersion(issuerId);
+      return send(response, 200, { status: "ONLINE", feedVersion });
+    }
+    if (store && request.method === "GET" && url.pathname === "/health") {
       const feedVersion = await store.latestVersion(issuerId);
       return send(response, feedVersion ? 200 : 503, { status: feedVersion ? "ONLINE" : "UNAVAILABLE", feedVersion });
     }
-    if (publication && request.method === "POST" && url.pathname === "/publish-medical") {
-      if (!authenticate(request, publication.subjects)) return send(response, 401, { code: "BEARER_REQUIRED" });
+    const publisher = url.pathname === "/publish-medical" ? publication :
+      url.pathname === "/v3/publish-medical" ? v3Publication :
+      url.pathname === "/v3/publish-payment" ? paymentPublication : undefined;
+    if (publisher && request.method === "POST") {
+      if (!authenticate(request, publisher.subjects)) return send(response, 401, { code: "BEARER_REQUIRED" });
       const body = await jsonBody(request);
-      if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
-          typeof body.claimId !== "string" || !validVersion(body.claimVersion)) return send(response, 400, { code: "INVALID_CLAIM" });
-      try { return send(response, 200, await publication.publish(body)); }
+      const payment = publisher === paymentPublication;
+      if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== (payment ? 3 : 2) ||
+          typeof body.claimId !== "string" || !validVersion(body.claimVersion) || (payment && typeof body.bankId !== "string")) {
+        return send(response, 400, { code: "INVALID_CLAIM" });
+      }
+      try { return send(response, 200, await publisher.publish(body)); }
       catch (error) { return send(response, 409, { code: error.sourceCode ?? "MEDICAL_SOURCE_UNAVAILABLE" }); }
     }
     const oracle = authenticate(request, subjects);
     if (!oracle) return send(response, 401, { code: "BEARER_REQUIRED" });
+    const v3Match = /^\/v3\/feed\/([^/]+)$/.exec(url.pathname);
+    if (v3Store && request.method === "GET" && v3Match) {
+      const feed = await chooseFeed(v3Store, response, v3Match[1]);
+      if (feed) return send(response, 200, feed);
+      return;
+    }
     const match = /^\/(feed|coverage|record)\/([^/]+)$/.exec(url.pathname);
-    if (request.method === "GET" && match) {
+    if (store && request.method === "GET" && match) {
       const [, endpoint, parameter] = match;
       const version = endpoint === "record" ? url.searchParams.get("version") : parameter;
       if (endpoint === "record" && !recordIdPattern.test(parameter)) return send(response, 400, { code: "INVALID_RECORD_ID" });
-      const feed = await chooseFeed(response, version);
+      const feed = await chooseFeed(store, response, version);
       if (!feed) return;
       if (endpoint === "feed") return send(response, 200, feed);
       if (endpoint === "coverage") return send(response, 200, feed.coverage);
@@ -110,13 +128,13 @@ function handleRequests({ store, issuerId, privateKey, subjects, publication }) 
         feedVersion: feed.feedVersion, root: feed.merkleRoot });
     }
 
-    if (request.method === "POST" && url.pathname === "/retrieval-receipt") {
+    if (store && request.method === "POST" && url.pathname === "/retrieval-receipt") {
       const body = await jsonBody(request);
       if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 4 ||
           typeof body.requestId !== "string" || !recordIdPattern.test(body.requestId) || !validVersion(body.feedVersion) ||
           typeof body.root !== "string" || !rootPattern.test(body.root)) return send(response, 400, { code: "INVALID_RETRIEVAL" });
       if (body.oracleId !== oracle) return send(response, 403, { code: "ORACLE_ID_MISMATCH" });
-      const feed = await chooseFeed(response, String(body.feedVersion));
+      const feed = await chooseFeed(store, response, String(body.feedVersion));
       if (!feed) return;
       if (feed.merkleRoot !== body.root) return send(response, 409, { code: "ROOT_MISMATCH" });
       const receipt = { requestId: body.requestId, oracleId: oracle, feedVersion: body.feedVersion, root: body.root };
@@ -126,7 +144,8 @@ function handleRequests({ store, issuerId, privateKey, subjects, publication }) 
   };
 }
 
-export async function listenAdapters({ store, receiptKeys, ports, tokens, activeIssuers = issuerIds, publication }) {
+export async function listenAdapters({ store, v3Store, receiptKeys, ports, tokens, activeIssuers = issuerIds,
+  publication, v3Publication, paymentPublication }) {
   const subjects = credentials(tokens);
   const servers = [];
   const urls = {};
@@ -137,7 +156,9 @@ export async function listenAdapters({ store, receiptKeys, ports, tokens, active
       const privateKey = receiptKeys[issuerId]?.privateKey;
       const port = ports[issuerId];
       if (!privateKey || !Number.isSafeInteger(port) || port < 0 || port > 65535) throw new Error("Invalid adapter listener settings");
-      const handle = handleRequests({ store, issuerId, privateKey, subjects, publication: issuerId === "S-A" ? publication : undefined });
+      const handle = handleRequests({ store, v3Store, issuerId, privateKey, subjects,
+        publication: issuerId === "S-A" ? publication : undefined, v3Publication: issuerId === "S-A" ? v3Publication : undefined,
+        paymentPublication: issuerId === "S-D" ? paymentPublication : undefined });
       const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, (request, response) => {
         handle(request, response).catch(() => {
           if (!response.headersSent && !response.destroyed) send(response, 500, { code: "FEED_UNAVAILABLE" });
@@ -208,12 +229,40 @@ async function publishFixtures(store, keys, versions, activeIssuers) {
   }
 }
 
+const v3StoreAt = (root, publicKeys) => createFeedStore(join(root, "v3"), publicKeys, (feed, key) => verifyOracleV3Feed(feed, null, key));
+
+function publisherCredential(name, forbidden) {
+  const token = process.env[name];
+  if (!/^[A-Za-z0-9._~-]{32,256}$/.test(token ?? "") || forbidden.includes(token)) {
+    throw new Error("A separate local publication credential is required");
+  }
+  return [["publisher", Buffer.from(token)]];
+}
+
+async function bankListener({ root, tokens, port }) {
+  const keys = await localKeys(join(root, "keys"), ["S-D"], false);
+  const registry = JSON.parse(await readFile(join(root, "issuer-registry.json"), "utf8"));
+  if (!Array.isArray(registry) || registry.length !== 1 || registry[0].issuerId !== "S-D" ||
+      registry[0].ed25519PublicKey !== encodeKey(keys["S-D"].publicKey)) throw new Error("Provision the dedicated Bank issuer key and registry");
+  const store = v3StoreAt(root, { "S-D": keys["S-D"].publicKey });
+  const subjects = publisherCredential("ORACLE_PAYMENT_PUBLISHER_TOKEN", [...Object.values(tokens), process.env.ORACLE_REGISTRY_API_TOKEN]);
+  const { withDevLitePeer } = await import("../../../scripts/dev-lite-gateway.mjs");
+  const { payment } = createDevLiteV3Publishers({ store, keys, registry, withDevLitePeer });
+  const listener = await listenAdapters({ v3Store: store, receiptKeys: keys, ports: { "S-D": port }, tokens, activeIssuers: ["S-D"],
+    paymentPublication: { subjects, publish: payment } });
+  console.info(JSON.stringify({ mode: "bank", urls: listener.urls, memory: process.memoryUsage() }));
+  process.once("SIGINT", () => void listener.close());
+  process.once("SIGTERM", () => void listener.close());
+}
+
 async function main() {
   const options = Object.fromEntries(["root", "mirror-from", "through-version", "seed", "dataset", "r1-only", "port-his", "port-regulator", "port-receipt", "port-payment"]
     .map(name => [name, { type: "string" }]));
   options["r1-only"] = { type: "boolean" };
   options["serve-existing"] = { type: "boolean" };
   options["publish-medical"] = { type: "boolean" };
+  options.v3 = { type: "boolean" };
+  options["v3-payment"] = { type: "boolean" };
   const { values } = parseArgs({ options });
   const mirrorFrom = values["mirror-from"] ? resolve(values["mirror-from"]) : null;
   const defaultRoot = fileURLToPath(new URL("../../../data/dev-lite/source-adapters/", import.meta.url));
@@ -230,6 +279,16 @@ async function main() {
   }
   if (values.dataset && (mirrorFrom || values.seed || !values.root || !values["r1-only"])) {
     throw new Error("A supplied R1 dataset requires an explicit root and --r1-only without --seed or --mirror-from");
+  }
+  if (values.v3 && (!values["r1-only"] || !retained)) throw new Error("Parallel v3 feeds require retained R1 sources");
+  if (values["v3-payment"]) {
+    if (!values.root || Object.keys(values).some(name => !["root", "port-payment", "v3-payment"].includes(name))) {
+      throw new Error("The Bank listener requires its own explicit root and optional payment port");
+    }
+    const port = Number(values["port-payment"] ?? 3414);
+    if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error("Invalid Bank listener port");
+    const tokens = Object.fromEntries(oracleIds.map(id => [id, process.env[`ORACLE_ADAPTER_TOKEN_${id.toUpperCase()}`]]));
+    return bankListener({ root, tokens, port });
   }
   const versions = mirrorFrom || retained ? null : values.dataset ? JSON.parse(await readFile(resolve(values.dataset), "utf8")).versions : fixture(seed).versions;
   if (!mirrorFrom && !retained && (!Array.isArray(versions) || !versions.length || versions.some(row =>
@@ -260,6 +319,9 @@ async function main() {
   }
 
   const source = mirrorFrom ? createFeedStore(mirrorFrom, publicKeys) : null;
+  const v3Store = values.v3 ? v3StoreAt(root, publicKeys) : undefined;
+  const v3Source = mirrorFrom && v3Store ? v3StoreAt(mirrorFrom, publicKeys) : undefined;
+  if (v3Source) await mirrorFeeds(v3Source, v3Store, activeIssuers, throughVersion);
   if (source) {
     if (values["through-version"] && (await Promise.all(activeIssuers.map(id => store.latestVersion(id)))).some(version => version > throughVersion)) {
       throw new Error("A stale mirror needs a new directory when the existing copy already exceeded the requested cap");
@@ -268,21 +330,26 @@ async function main() {
   } else if (!retained) await publishFixtures(store, keys, versions, activeIssuers);
 
   let publication;
+  let v3Publication;
   if (values["publish-medical"]) {
-    const token = process.env.ORACLE_REGISTRY_API_TOKEN;
-    if (!/^[A-Za-z0-9._~-]{32,256}$/.test(token ?? "") || Object.values(tokens).includes(token)) {
-      throw new Error("A separate local publication credential is required");
-    }
+    const subjects = publisherCredential("ORACLE_REGISTRY_API_TOKEN", Object.values(tokens));
     const { withDevLitePeer } = await import("../../../scripts/dev-lite-gateway.mjs");
-    publication = { subjects: [["medical-publisher", Buffer.from(token)]], publish: createDevLiteMedicalPublisher({ store, keys, withDevLitePeer }) };
+    publication = { subjects, publish: createDevLiteMedicalPublisher({ store, keys, withDevLitePeer }) };
+    if (v3Store) {
+      const { medical } = createDevLiteV3Publishers({ store: v3Store, legacyStore: store, keys, registry, withDevLitePeer });
+      v3Publication = { subjects, publish: medical };
+    }
   }
-  const listener = await listenAdapters({ store, receiptKeys: keys, ports, tokens, activeIssuers, publication });
+  const listener = await listenAdapters({ store, v3Store, receiptKeys: keys, ports, tokens, activeIssuers, publication, v3Publication });
   console.info(JSON.stringify({ mode: source ? "mirror" : "direct", urls: listener.urls, memory: process.memoryUsage() }));
   let stopping = false;
   let timer;
   const refreshDelay = retained ? 1_000 : 15_000;
   const refresh = async () => {
-    try { await mirrorFeeds(source, store, activeIssuers, throughVersion); }
+    try {
+      await mirrorFeeds(source, store, activeIssuers, throughVersion);
+      if (v3Source) await mirrorFeeds(v3Source, v3Store, activeIssuers, throughVersion);
+    }
     catch { console.warn("Source adapter mirror refresh failed"); }
     if (!stopping) timer = setTimeout(refresh, refreshDelay);
   };

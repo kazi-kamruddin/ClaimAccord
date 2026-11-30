@@ -104,7 +104,7 @@ func (c *Contract) readMedicalOracleSources(ctx contractapi.TransactionContextIn
 	if err != nil {
 		return nil, err
 	}
-	if (request.ModelVersion == medicalModelE3) != e3 {
+	if (request.ModelVersion == medicalModelE3 || request.ModelVersion == medicalModelE4) != e3 {
 		return nil, fmt.Errorf("source query does not match the pinned Oracle release")
 	}
 	project := medicalOracleV2Source

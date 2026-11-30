@@ -608,3 +608,33 @@ Task C measures detection of injected scenarios on synthetic claims. Caught loss
 Task P uses weak provider labels from the Medicare-derived archive. Reimbursements and claim counts are strong volume baselines, and patient overlap remains possible across providers. Neither the provider labels nor these results establish fraud on real claims.
 
 Conformal coverage is empirical on each test cohort. Exchangeability can fail across hospitals and under the sealed scenario shift, so nominal coverage carries no guarantee there.
+
+## Exploratory (post-exposure): deployed policy v3
+
+This comparison uses the already exposed Task C test and sealed cohorts and the frozen EBM predictions. The three Phase 2 comparator rows reproduce the confirmatory policy results.
+
+The calibration-only boundary is 170,731,707 score units, at rank 1,000 of 5,004 eligible claims. 832 scored strictly above and 410 tied at the boundary. The inclusive deployed gate sends 1,242 (24.82%) of the eligible calibration claims to review based on the score. The preregistered score, raw margin and ASCII claim ID order selects the boundary rank. The live score comparison includes every claim at that score.
+
+Verified S-A, S-B and S-C fact checks come first. The score threshold, OOD and the fraud singleton route to the panel. The two-label set alone allows the payment check. Otherwise eligible claims request S-D once, with payment available after 24 hours. Absence or a failed check closes to the panel after 48 hours. The simulation retains UTC 20% windows, the ideal panel, and the Phase 2 request, delay and disposition costs. Synthetic fixtures stand in for verified evidence. The simulation does not exercise on-chain signature, anchor or private-payload verification.
+
+| Policy | Wrong payouts | Loss (poisha) | Panel | Held | Legitimate delayed | S-D requests | Verified absence | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Evidence-or-review | 250 | 540,805,996 | 2,502 | 8,600 | 9,550 | 9,501 | 126 | 318,499.10 |
+| All-uncertain → panel | 250 | 540,805,996 | 2,502 | 8,600 | 9,550 | 0 | 0 | 317,519.60 |
+| Request-all-evidence | 188 | 384,497,723 | 2,499 | 8,665 | 13,212 | 15,012 | 200 | 319,483.65 |
+| Verify-before-pay (exploratory) | 682 | 1,858,519,368 | 2,502 | 1,293 | 13,210 | 11,375 | 158 | 54,341.80 |
+
+### Phantom-family outcomes (200 claims)
+
+| Policy | Wrong payouts | Loss (poisha) | Panel | Held | Legitimate delayed | S-D requests | Verified absence | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Evidence-or-review | 62 | 156,308,273 | 31 | 107 | 0 | 126 | 126 | 640.35 |
+| All-uncertain → panel | 62 | 156,308,273 | 31 | 107 | 0 | 0 | 0 | 627.75 |
+| Request-all-evidence | 0 | 0 | 46 | 154 | 0 | 200 | 200 | 31.50 |
+| Verify-before-pay (exploratory) | 0 | 0 | 132 | 68 | 0 | 158 | 158 | 48.80 |
+
+Run the combined confirmatory and exploratory replay from the repository root:
+
+```powershell
+.venv-ml/Scripts/python.exe -B benchmarks/ml-v2/phase3_policy_replay.py
+```

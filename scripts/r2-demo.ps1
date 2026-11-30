@@ -22,6 +22,8 @@ $knownServices = $requiredServices + @('ca-insurer')
 $directPorts = $definition.r2Demo.directAdapterPorts
 $mirrorPorts = $definition.r2Demo.mirrorAdapterPorts
 $businessFloor = $definition.r2Demo.writeMemoryFloorMb
+$phase3Runtime = $definition.chaincodeVersion -eq '1.10.0-ml'
+$paymentPort = 3414
 
 if (($Action -in @('StopWorker','RestartWorker')) -ne [bool]$Worker) { throw 'Specify -Worker only with StopWorker or RestartWorker.' }
 if (($Onboarding -or $Collections -or $ReadOnly) -and $Action -ne 'Start') { throw '-Onboarding, -Collections and -ReadOnly apply only to Start.' }
@@ -63,10 +65,12 @@ function Start-Ccaas($Runtime, $Record) {
         param([string]$Mode)
         $savedId = $env:DEV_LITE_CCAAS_PACKAGE_ID
         $savedData = $env:DEV_LITE_DATA_DIR
+        $savedArtifacts = $env:DEV_LITE_CCAAS_ARTIFACT_DIRECTORY
         $savedProject = $env:DEV_LITE_COMPOSE_PROJECT
         try {
             $env:DEV_LITE_CCAAS_PACKAGE_ID = $Runtime.packageId
             $env:DEV_LITE_DATA_DIR = 'dev-lite'
+            $env:DEV_LITE_CCAAS_ARTIFACT_DIRECTORY = if ($Runtime.artifactDirectory) { $Runtime.artifactDirectory } else { 'r2' }
             $env:DEV_LITE_COMPOSE_PROJECT = $project
             & docker compose --project-name $project --file (Join-Path $root 'network/compose/compose-dev-lite.yaml') --profile ccaas `
                 create --no-build $Mode --pull never $Runtime.service | Out-Null
@@ -74,6 +78,7 @@ function Start-Ccaas($Runtime, $Record) {
         } finally {
             $env:DEV_LITE_CCAAS_PACKAGE_ID = $savedId
             $env:DEV_LITE_DATA_DIR = $savedData
+            $env:DEV_LITE_CCAAS_ARTIFACT_DIRECTORY = $savedArtifacts
             $env:DEV_LITE_COMPOSE_PROJECT = $savedProject
         }
     }
@@ -100,21 +105,28 @@ function Start-Ccaas($Runtime, $Record) {
     Start-OwnedContainer $Runtime.service $Record
 }
 
-function Start-Adapter([bool]$Mirror, $Record, $Secrets) {
+function Start-Adapter([ValidateSet('publisher','mirror','bank')][string]$Name, $Record, $Secrets) {
     $arguments = @('services/integrations/source-adapters/server.mjs','--r1-only','--serve-existing')
     $direct = Join-Path $state 'source-adapters'
-    if ($Mirror) {
-        $name = 'mirror'
+    if ($Name -eq 'mirror') {
         $ports = $mirrorPorts
         $arguments += @('--root',(Join-Path $state 'source-adapters-mirror'),'--mirror-from',$direct)
-    } else {
-        $name = 'publisher'
+    } elseif ($Name -eq 'publisher') {
         $ports = $directPorts
         $arguments += @('--root',$direct)
         if (-not $Record.ReadOnly) { $arguments += '--publish-medical' }
     }
-    $arguments += @('--port-his',"$($ports[0])",'--port-regulator',"$($ports[1])",'--port-receipt',"$($ports[2])")
-    $tokenNames = 'ORACLE_ADAPTER_TOKEN_ORACLE1','ORACLE_ADAPTER_TOKEN_ORACLE2','ORACLE_ADAPTER_TOKEN_ORACLE3','ORACLE_REGISTRY_API_TOKEN'
+    $tokenNames = @('ORACLE_ADAPTER_TOKEN_ORACLE1','ORACLE_ADAPTER_TOKEN_ORACLE2','ORACLE_ADAPTER_TOKEN_ORACLE3','ORACLE_REGISTRY_API_TOKEN')
+    $healthPath = '/health'
+    if ($Name -eq 'bank') {
+        $arguments = @('services/integrations/source-adapters/server.mjs','--v3-payment','--root',(Join-Path $state 'source-adapters-bank'),'--port-payment',"$paymentPort")
+        $ports = @($paymentPort)
+        $tokenNames += 'ORACLE_PAYMENT_PUBLISHER_TOKEN'
+        $healthPath = '/v3/health'
+    } else {
+        $arguments += @('--port-his',"$($ports[0])",'--port-regulator',"$($ports[1])",'--port-receipt',"$($ports[2])")
+        if ($phase3Runtime) { $arguments += '--v3' }
+    }
     $saved = @{}
     try {
         foreach ($setting in $tokenNames) {
@@ -133,7 +145,7 @@ function Start-Adapter([bool]$Mirror, $Record, $Secrets) {
     }
     $wait = [Diagnostics.Stopwatch]::StartNew()
     while ($wait.Elapsed.TotalSeconds -lt 30 -and -not $child.HasExited) {
-        if (@($ports | Where-Object { Get-HttpHealth "http://127.0.0.1:$_/health" }).Count -eq $ports.Count) { return }
+        if (@($ports | Where-Object { Get-HttpHealth "http://127.0.0.1:$_$healthPath" }).Count -eq $ports.Count) { return }
         Start-Sleep -Seconds 1
     }
     throw "R2 $name health is unavailable. Inspect its local log."
@@ -179,6 +191,7 @@ function Show-Status {
     $containers = Get-Containers
     $running = @($knownServices | Where-Object { $containers[$_] -and $containers[$_].State -eq 'running' })
     $ports = @($definition.webPort,3311,3312,3313) + @($directPorts) + @($mirrorPorts)
+    if ($phase3Runtime) { $ports += $paymentPort }
     $listening = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
     $web = if ($definition.webPort -in $listening) { Get-HttpHealth "http://127.0.0.1:$($definition.webPort)/api/fabric/health" }
     $workers = @(1..3 | Where-Object {
@@ -187,11 +200,15 @@ function Show-Status {
         $health.status -in @('ONLINE','PROCESSING') -and $health.oracleId -eq "oracle$_"
     } | ForEach-Object { "oracle$_" })
     $adapters = @((@($directPorts) + @($mirrorPorts)) | Where-Object { $_ -in $listening -and (Get-HttpHealth "http://127.0.0.1:$_/health").status -eq 'ONLINE' })
+    if ($phase3Runtime -and $paymentPort -in $listening -and
+        (Get-HttpHealth "http://127.0.0.1:$paymentPort/v3/health").status -eq 'ONLINE') { $adapters += $paymentPort }
     $timing = if ('insurance-chaincode' -in $running -and 'peer-insurer' -in $running) { Read-TimingProfile }
     $available = Get-AvailableMemory
+    $run = if (Test-Path -LiteralPath $runPath) { Get-Content -Raw -LiteralPath $runPath | ConvertFrom-Json }
+    $expectedAdapters = if ($phase3Runtime -and -not $run.ReadOnly) { 7 } else { 6 }
     $missing = @($requiredServices | Where-Object { $_ -notin $running })
     $healthy = -not $missing.Count -and $web.channel -eq $definition.channel -and $web.schemaVersion -eq $definition.schemaVersion -and
-        $workers.Count -eq 3 -and $adapters.Count -eq 6 -and $timing -and (Test-Path -LiteralPath $runPath)
+        $workers.Count -eq 3 -and $adapters.Count -eq $expectedAdapters -and $timing -and $run
     [pscustomobject]@{
         Status = if ($healthy) { 'HEALTHY' } elseif ($running.Count -or $workers.Count -or $adapters.Count -or $web) { 'PARTIAL' } else { 'STOPPED' }
         Channel = $definition.channel
@@ -199,7 +216,7 @@ function Show-Status {
         TimingProfile = if ($timing) { "$($timing.profile) (revision $($timing.revision))" } else { 'unavailable' }
         Containers = $running -join ', '
         Workers = $workers -join ', '
-        AdapterListeners = "$($adapters.Count)/6"
+        AdapterListeners = "$($adapters.Count)/$expectedAdapters"
         Web = if ($web.channel -eq $definition.channel -and $web.schemaVersion -eq $definition.schemaVersion) { "http://127.0.0.1:$($definition.webPort)" } else { 'unavailable' }
         AvailableMemoryMB = $available
         BusinessWriteFloorMB = $businessFloor
@@ -241,10 +258,14 @@ try {
         throw 'A required dev-lite service is already running outside this R2 demo.'
     }
     $ports = @($definition.webPort,3311,3312,3313) + @($directPorts) + @($mirrorPorts)
+    if ($phase3Runtime) { $ports += $paymentPort }
     if (@(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue).Count) { throw 'An R2 application or adapter port is occupied.' }
     $secrets = Get-Content -Raw -LiteralPath (Join-Path $state 'app-secrets.json') | ConvertFrom-Json
     foreach ($name in 'ORACLE_ADAPTER_TOKEN_ORACLE1','ORACLE_ADAPTER_TOKEN_ORACLE2','ORACLE_ADAPTER_TOKEN_ORACLE3','ORACLE_REGISTRY_API_TOKEN') {
         if (-not $secrets.$name) { throw "The retained adapter setting $name is missing." }
+    }
+    if ($phase3Runtime -and -not $ReadOnly -and -not $secrets.ORACLE_PAYMENT_PUBLISHER_TOKEN) {
+        throw 'The sequence-5 Bank publication credential is missing.'
     }
     if ((Get-AvailableMemory) -lt $businessFloor) { throw "Full R2 startup requires $businessFloor MB available." }
     $record = [pscustomobject]@{ Containers = @(); Adapters = @(); AppStarted = $false; ReadOnly = [bool]$ReadOnly }
@@ -275,8 +296,9 @@ try {
             Start-Sleep -Seconds 2
         } while ($true)
         if ($Onboarding) { Start-OwnedContainer 'ca-insurer' $record }
-        Start-Adapter $false $record $secrets
-        Start-Adapter $true $record $secrets
+        Start-Adapter 'publisher' $record $secrets
+        Start-Adapter 'mirror' $record $secrets
+        if ($phase3Runtime -and -not $ReadOnly) { Start-Adapter 'bank' $record $secrets }
         $record.AppStarted = $true
         Write-RunReceipt $record
         & $appScript -R2Demo -Production -Collections:$Collections -ReadOnly:$ReadOnly

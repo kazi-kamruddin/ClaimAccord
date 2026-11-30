@@ -152,6 +152,7 @@ export const workflowCommandSchema = z.discriminatedUnion("operation", [
     reasonHash: hash,
   }),
   z.object({ operation: z.literal("authorizeSettlement"), settlementId: id, claimId: id, sourceAccountId: id, destinationAccountId: id }),
+  z.object({ operation: z.literal("confirmPatientPayment"), claimId: id, claimVersion: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }),
   z.object({ operation: z.literal("confirmSettlement"), settlementId: id, transferId: id, bankReferenceHash: hash }),
 ]);
 
@@ -227,6 +228,7 @@ export const requiredRoleByOperation = {
   recordAuditorDecision: "auditor",
   authorizeSettlement: "insurerAdmin",
   confirmSettlement: "bankOfficer",
+  confirmPatientPayment: "bankOfficer",
 } as const satisfies Record<WorkflowOperation, FabricRole>;
 
 export function canExecute(role: FabricRole, operation: WorkflowOperation) {

@@ -6,16 +6,16 @@ import { OracleExplanation } from "./oracle-explanation";
 
 const factLabels: Record<string, string> = {
   invoiceIssued: "Hospital invoice", licenceActiveOnServiceDate: "Licence on service date",
-  serviceAccredited: "Service accreditation", tariffBand: "Regulator tariff", receiptConsistent: "Receipt consistency",
+  serviceAccredited: "Service accreditation", tariffBand: "Regulator tariff", receiptConsistent: "Receipt consistency", paymentOccurred: "Independent payment",
 };
-const decisionLabels = { AUTO_APPROVE: "Automatic approval", PANEL_REVIEW: "Panel review", INTEGRITY_FAIL: "Evidence integrity issue · Panel review" };
+const decisionLabels = { AUTO_APPROVE: "Automatic approval", PANEL_REVIEW: "Panel review", INTEGRITY_FAIL: "Evidence integrity issue · Panel review", REQUEST_EVIDENCE: "Awaiting independent payment evidence" };
 
 export function MedicalOracleV2({ view, isClaimant, busy, onAction }: {
   view: MedicalReviewView; isClaimant: boolean; busy: boolean; onAction: (command: MedicalReviewCommand) => void;
 }) {
   if (!view.oracleV2) return null;
   const request = view.oracle;
-  let factVector: { facts: Record<string, { status: string; integrity?: string }>; tariffBand: string; receiptCheck: string; modelAdvice: string } | undefined;
+  let factVector: { facts: Record<string, { status: string; integrity?: string }>; tariffBand: string; receiptCheck: string; modelAdvice?: string; riskScoreUnits?: number; thresholdUnits?: number } | undefined;
   if (request?.factVectorJSON) {
     try { factVector = JSON.parse(request.factVectorJSON); } catch { /* Ledger details remain unavailable. */ }
   }
@@ -40,10 +40,11 @@ export function MedicalOracleV2({ view, isClaimant, busy, onAction }: {
           <dd>{fact.status.replaceAll("_", " ")}{fact.integrity ? ` · ${fact.integrity.replaceAll("_", " ")}` : ""}</dd></div>)}
         <div><dt>Tariff band</dt><dd>{factVector.tariffBand.replaceAll("_", " ")}</dd></div>
         <div><dt>Receipt comparison</dt><dd>{factVector.receiptCheck}</dd></div>
-        <div><dt>Model advice</dt><dd>{factVector.modelAdvice}</dd></div>
+        {factVector.modelAdvice && <div><dt>Model advice</dt><dd>{factVector.modelAdvice}</dd></div>}
+        {factVector.riskScoreUnits !== undefined && <div><dt>Model risk</dt><dd>{(factVector.riskScoreUnits / 10_000_000).toFixed(2)}%</dd></div>}
       </dl>}
       {request.finalizedAt && <OracleExplanation requestId={request.id} />}
-      {request.status === "PENDING" && (view.readAt ?? 0) > Date.parse(request.revealDeadline) &&
+      {["PENDING", "WAITING_PAYMENT"].includes(request.status) && (view.readAt ?? 0) > Date.parse(request.revealDeadline) &&
         <button type="button" className="secondary button" disabled={busy} onClick={() => onAction({ action: "oracleTimeout", requestId: request.id })}>Close timed-out Oracle request</button>}
     </section>}
     {waitingForReceipt && <section className="medicalSubpanel receiptConfirmationPanel">
