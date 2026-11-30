@@ -20,7 +20,7 @@ import { source } from "./fixtures/xgboost-inputs.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../../../chaincode/insurance-contract/src/testdata/oracle-v3-portable.json", import.meta.url), "utf8"));
 
-function gatewayFixture(round) {
+function gatewayFixture(round, { billMinor } = {}) {
   const { binding, feeds, issuers, anchors, requestedAt } = fixture;
   const pins = Object.values(anchors).slice(0, round === 1 ? 3 : 4)
     .map(({ signature: _signature, coverageHash: _coverage, ...pin }) => pin);
@@ -31,7 +31,7 @@ function gatewayFixture(round) {
     modelVersion: evaluatorE4Version, modelHash: evaluatorE4Hash, thresholdUnits: e4ThresholdUnits, policyVersion: e4Policy,
     commitDeadline: new Date(Date.now() + 60_000).toISOString(), revealDeadline: new Date(Date.now() + 120_000).toISOString() };
   const invoice = feeds["S-A"].records[0].payload;
-  const current = { ...source, ...invoice, amountMinor: binding.amountMinor, treatmentType: "DIAGNOSTIC",
+  const current = { ...source, ...invoice, amountMinor: billMinor ?? binding.amountMinor, treatmentType: "DIAGNOSTIC",
     digestVersion: 2, associationStatus: "VERIFIED" };
   const receipt = { derivedFrom: "invoice-row", hospitalId: binding.hospitalId, serviceDate: binding.serviceDate,
     amountMinor: binding.amountMinor, invoiceNumber: "INVOICE-1" };
@@ -60,6 +60,19 @@ test("E4 evidence requests payment once and only round two admits a verified ind
     assert.equal(vector.receiptCheck, "MATCH");
     assert.equal(vector.facts.paymentOccurred.status, round === 1 ? "UNVERIFIABLE" : "PASS");
   }
+});
+
+test("E4 accepts a claim payable below the Hospital bill and refuses one above it", async () => {
+  // Live 30 Nov 2026: a BDT 2,800 bill with a BDT 2,016 insurer share stopped every
+  // worker, because the source check required the bill to equal the claim amount.
+  const assess = billMinor => {
+    const { adapter, ...params } = gatewayFixture(1, { billMinor });
+    return assessE4Request({ ...params, config: adapter(), oracleId: "oracle1",
+      log: () => {}, infer: () => ({ probability: "1000", conformal: [0, 1], ood: false }) });
+  };
+  const payable = fixture.binding.amountMinor;
+  await assert.doesNotReject(assess(Math.ceil(payable * 1.4)));
+  await assert.rejects(assess(payable - 1), { code: "E4_CURRENT_SOURCE_MISMATCH" });
 });
 
 test("three E4 Gateway workers produce identical vectors and subject-bound commitments", async () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,9 +8,28 @@ import { premiumOtpBinding } from "./premium-intent";
 const secret = "test-secret-that-is-longer-than-thirty-two-characters";
 const binding = { policyId: "policy-1", sourceAccountId: "account-1", subjectId: "policyholder1" };
 const temporaryDirectories: string[] = [];
-afterEach(() => { for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
 
 describe("manual premium OTP challenges", () => {
+  it("skips send and verify rate limits only in the demo profile", () => {
+    vi.stubEnv("ENABLE_DEMO_AUTH", "true");
+    const directory = mkdtempSync(path.join(os.tmpdir(), "fabric-otp-demo-test-"));
+    temporaryDirectories.push(directory);
+    const store = new OtpChallengeStore(directory);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect(() => store.issue(binding, secret, 60, 1000, { id: `demo-${attempt}`, code: "123456" }, "shared")).not.toThrow();
+    }
+    for (let attempt = 0; attempt < 80; attempt++) {
+      expect(() => store.consume("invalid", "000000", binding, secret, 2000, "shared")).toThrow(/invalid or expired/);
+    }
+    // The issued code is still single-use and bound to its policy.
+    expect(() => store.consume("demo-19", "123456", binding, secret, 2000, "shared")).not.toThrow();
+    expect(() => store.consume("demo-19", "123456", binding, secret, 2000, "shared")).toThrow(/invalid or expired/);
+  });
+
   it("enforces durable account limits across source IPs for sends and verification attempts", () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), "fabric-otp-limit-test-"));
     temporaryDirectories.push(directory);

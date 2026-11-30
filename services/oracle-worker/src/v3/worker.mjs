@@ -45,7 +45,7 @@ export async function assessE4Request({ request, claim, evaluate, config, oracle
   if (binding.claimId !== claim.id || binding.claimVersion !== claim.version || binding.requestId !== request.id ||
       current?.digestVersion !== 2 || current.associationStatus !== "VERIFIED" || !sha256Hex.test(current.patientReferenceHash ?? "") ||
       current.hospitalId !== binding.hospitalId || current.serviceDate !== binding.serviceDate ||
-      current.invoiceId !== binding.invoiceId || current.amountMinor !== binding.amountMinor) fail("E4_CURRENT_SOURCE_MISMATCH");
+      current.invoiceId !== binding.invoiceId || !(binding.amountMinor <= current.amountMinor)) fail("E4_CURRENT_SOURCE_MISMATCH");
   const { facts, tariffBand, receiptCheck, bundles, tariff, checkpoints } = await assessV3Evidence({
     request, binding, sources, evaluate, config, log,
   });

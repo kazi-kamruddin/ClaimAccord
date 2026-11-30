@@ -205,7 +205,7 @@ async function processRequest(requestId) {
       saltFor: () => protocol.buildDeterministicSalt(runtime.privateKey, request.id, config.oracleId),
       log: code => log("warn", "Oracle v2 evaluation disposition", { requestId, code }),
     }).catch(error => {
-      const code = /^[A-Z_]+$/.test(error?.code ?? "") ? error.code : "V2_REQUEST_FAILED";
+      const code = /^[A-Z0-9_]+$/.test(error?.code ?? "") ? error.code : "V2_REQUEST_FAILED";
       log("error", "Oracle v2 request stopped", { requestId, code });
       if (Date.now() < Date.parse(request.revealDeadline)) throw new Error(code);
     });
