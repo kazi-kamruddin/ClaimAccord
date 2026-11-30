@@ -1,4 +1,4 @@
-# Phase 3 verify-before-pay candidate
+# Phase 3 verify-before-pay rehearsal
 
 The Phase 3 candidate is chaincode `1.10.0-ml` for sequence 5 on `insurance-dev-lite-190`. The scratch channel is `insurance-scratch-seq5` at sequence 1. E2 and E3 requests retain their pinned evaluators and the v2 feed and transcript formats. Newly created requests use v3 after the governed E4 release becomes active.
 
@@ -22,23 +22,48 @@ python -B .project-context/sync_context.py --check
 
 The build writes `data/dev-lite/channel-artifacts/ml-seq5`. The original sequence-4 package and the separately verified `r2-seq4-retained` copy use their original package identity.
 
-## Stack preparation after the owner gate
+## Start a rehearsal
 
-Keep the active profile at sequence 4 until all five peers read back the sequence-5 definition and package. The retained backup excludes server keys and credentials. Record the stopped-stack height, the backup manifest, the scratch results and each readback before proceeding.
+Use the retained sequence-5 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and the retained artifact, catalog and release settings.
 
-Use the existing R2 supervisor with the sequence-5 profile after the readback. The A–C direct and mirror listeners serve both formats. The Bank listener on loopback port 3414 uses the separate `data/dev-lite/source-adapters-bank` directory. Provision the Bank-controlled `keys/S-D.pem` and unsigned public registry metadata for the approved S-D key version in that directory. Provide a distinct `ORACLE_PAYMENT_PUBLISHER_TOKEN` in the ignored app settings shared by the Bank listener and server-side web action. The Bank listener checks the ledger-approved public key before publishing. It does not generate replacement keys on startup. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and its existing artifact, catalog and release settings.
+Policy revision 1 sets `evidenceWindowSeconds=180` and `panelAdmissionsPerWindow=9007199254740991`. The owner selected the maximum cap for repeated rehearsals. The demo auth profile bypasses email-code and OTP rate limits. Coverage, duplicate screening, grant counts and per-claim protocol rules still apply. The original 20% capacity and 48-hour evidence window describe the exploratory simulation. Overflow is covered by the tests and replay.
 
-Use `evidenceWindowSeconds=600` and a cap of two admissions per UTC window for the defence rehearsal. The recorded exploratory simulation used a 48-hour evidence deadline and 20% per-window panel capacity. Change the demonstration parameters only with the separate Insurer and Auditor governance steps.
+### Hospital-2 operating history
 
-## Defence walkthrough
+**Offline gate blocked on 30 November.** The proposed history cleared the ordinary risk and OOD checks. The preregistered near-duplicate did not route directly to panel review. The importer checks for an accepted passing receipt before opening a ledger connection. No history has been imported. [Offline gate evidence](../results/ml-phase3-history-closeout-2026-11-30.md)
 
-1. Start processing a new low-risk diagnostic claim with a recorded Hospital invoice and private receipt. The Bank opens **Payouts**, selects **Confirm patient payment**, and enters the claim ID and version while the claim awaits independent evidence. Verify the second Oracle round, approval certificate and Bank settlement.
-2. Leave payment unconfirmed on a separate phantom-service fixture. Close the evidence request after its deadline. Verify the panel prepares and decides the referred claim.
-3. Submit an above-threshold diagnostic claim and verify direct panel routing with no payment request.
-4. Fill the small UTC panel cap. Verify the next claim is **Held: panel capacity**, and use the explicit FIFO admit transaction in a later UTC window.
-5. Submit a corrected appeal and verify the updated claim version runs through the pinned v3 Oracle evaluation and the required medical appeal panel.
+The data preparation lives in `benchmarks/ml-v2/demo-history` beside the generator. It fixes a disjoint seed and a canonical hash for benign Hospital 2 visits in the completed 90-day window. The import uses the same `SaveMedicalEpisode` inputs as the Hospital workflow, with a stable episode ID and a fresh transient revision nonce.
 
-Use new synthetic claims only. Verify one new payout dossier with separate peer readback and compare a historical sequence-4 claim and certificate before and after. Confirm all five peer heights agree, and record transaction IDs and timings.
+After an owner-approved gate passes, run the initial import, check its ledger readback and repeat the gate against the resulting context. Before each later rehearsal, start and check the stack, then run the top-up before opening new claims. The daily top-up adds only missing past dates from the same pinned stream. Import and top-up use the normal hospital2 Gateway identity and require at least 700 MiB available.
+
+```powershell
+node benchmarks/ml-v2/demo-history/import.mjs
+node benchmarks/ml-v2/demo-history/import.mjs --top-up
+```
+
+The offline next-day trial tested up to ten additional diagnostic claims at the observed baseline. Both ordinary cases stayed in distribution in that sweep. Treat ten as the tested upper count for that date and fixture set. Same-day episodes are excluded from each other's priors and enter the next day's history, so retest unusual bursts before relying on that guidance.
+
+### Worker restart
+
+The detached child can inherit the original stdout pipe. Redirect the restart shell to ignored files instead of piping its output to a formatter. From the repository root, restart a selected worker and then check its health port.
+
+```powershell
+$logs = '.project-context/implementation/ml-phase3'
+$worker = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','scripts/r2-demo.ps1','RestartWorker','-Worker','2' -RedirectStandardOutput "$logs/restart-worker2.log" -RedirectStandardError "$logs/restart-worker2.err.log" -WindowStyle Hidden -PassThru
+$worker.WaitForExit()
+Invoke-RestMethod http://127.0.0.1:3312/health
+```
+
+## Defence walkthrough after the history gate
+
+1. Use **Hospital → Intake** with a new episode reference, revision 0, the member ID, service and billing dates, the actual bill and a diagnosis code. A first visit needs **Insurer → Customers → Verify patient association** before the customer can see it.
+2. In **Customer → Claims**, select the policy and episode, prepare the claim, then accept and submit it. Encrypt the receipt in **Documents** and store its reference before saving the private receipt summary with the same invoice number and bill.
+3. From **Insurer → Claims**, send the claim to the three Oracle workers. On `REQUEST_EVIDENCE`, the Bank selects **Payouts → Confirm patient payment** within 180 seconds for the exact claim version. The Insurer and Bank then authorise and confirm settlement after approval.
+4. For the phantom case, withhold Bank confirmation and close the expired request to the panel. For the high-risk case, verify a direct panel decision. Four auditors sit on the panel, with three approvals or two rejections.
+5. To test correction, file an appeal against a rejected claim, wait for its corrected version, and verify v3 routing and the required medical panel. Include the existing timeout and other review-required claims in the panel and settlement checks.
+6. Repeat the verified-payment and phantom journeys twice each using fresh customers, amounts and diagnoses. The duplicate rule flags overlap for the same customer, hospital and service. A second same-day episode for that combination can require panel review even if the Oracle agrees.
+
+Record claim versions, request IDs and rounds, proof summaries, results, block heights, times and UI evidence. Compare an existing sequence-4 claim and certificate, verify one new payout dossier and compare all five peer heads at the end.
 
 ## Recovery
 

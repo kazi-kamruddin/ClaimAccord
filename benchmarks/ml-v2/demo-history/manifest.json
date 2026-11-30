@@ -1,0 +1,154 @@
+{
+  "purpose": "Frozen synthetic operating history and predeclared E4 gate cases for the Fabric defence rehearsal",
+  "recordedAt": "2026-11-30T17:25:49.567Z",
+  "parameters": {
+    "seed": "demo-history-hospital-2-v1",
+    "split": "calibration",
+    "casesPerHospital": 834,
+    "site": "HSP-MLV2-032",
+    "hospital": "hospital-2",
+    "anchorDate": "2026-11-30",
+    "anchorGeneratorDay": 180,
+    "historyDays": 90,
+    "demoBudgetMaximum": 10
+  },
+  "generatorSha256": "656bba9a730acfd49d9f622daff1653dcd1e00823b5173a6f7462e84056c1c70",
+  "taskCSeed": 20261130,
+  "taskCGeneratorSha256": "67bc0d85c73df694bab6d8d76f5e900965f3f481194f40be689ed3003cccd132",
+  "selection": "Keep target and prior records at the selected site only when the originating generator case has label zero",
+  "patientBinding": "Hospital-local unlinked synthetic references, with the same equality relationships as the generator",
+  "history": {
+    "rowCount": 186,
+    "rowsSha256": "6d5264cc41e45f772d2b6a8c0d08ffebc8d42f7275b4c3b3efcdffa6d2335537",
+    "serviceCounts": {
+      "DIAGNOSTIC": 149,
+      "INPATIENT": 37
+    }
+  },
+  "baseline": {
+    "channel": "insurance-dev-lite-190",
+    "height": 786,
+    "head": "da3868f81279c72f20e76aab285b659b4ce409cf2c725011f22181d39326a1dc",
+    "capturedAt": "2026-11-30T17:19:49.253Z",
+    "snapshotSha256": "008572eb45075b8e94e78bc43c2be37bc84bc310ef759fb2c8256b9d1b5f622f",
+    "supplementSha256": "4fb2da6625e444041e5e34fd124d4568c390ea23490ae921390d0919556c382f",
+    "assumption": "The unclaimed episode's billing date is proven by its public date index. Its diagnosis is taken as blank from the owner-supplied baseline description."
+  },
+  "cases": {
+    "ordinary": [
+      {
+        "name": "first-visit",
+        "generatorInvoiceId": "MLV2-DX-032-191-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 3728486,
+        "diagnosisCode": "M54.5",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "returning-visit",
+        "generatorInvoiceId": "MLV2-DX-032-183-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 2631334,
+        "diagnosisCode": "R10.9",
+        "historyEpisodeId": "c440f2e1efaa4f6340a2626a7b420c4dd4a41f5ebfdfd0dc309bf47f0d1d85fc"
+      }
+    ],
+    "suspicious": {
+      "name": "near-duplicate",
+      "generatorInvoiceId": "MLV2-DX-032-229-T",
+      "service": "DIAGNOSTIC",
+      "billMinor": 2079326,
+      "diagnosisCode": "R51.9",
+      "historyEpisodeId": "",
+      "prior": {
+        "service": "DIAGNOSTIC",
+        "billMinor": 2360586,
+        "diagnosisCode": "R51.9",
+        "lagDays": 13
+      }
+    },
+    "demonstrationVisits": [
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-182-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 3764693,
+        "diagnosisCode": "R10.9",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-183-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 2631334,
+        "diagnosisCode": "R10.9",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-184-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 1518194,
+        "diagnosisCode": "M54.5",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-185-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 1307212,
+        "diagnosisCode": "M54.5",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-186-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 1075171,
+        "diagnosisCode": "M54.5",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-187-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 3786653,
+        "diagnosisCode": "R10.9",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-188-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 3187221,
+        "diagnosisCode": "R10.9",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-189-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 707669,
+        "diagnosisCode": "M54.5",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-190-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 1445896,
+        "diagnosisCode": "R10.9",
+        "historyEpisodeId": ""
+      },
+      {
+        "name": "hypothetical-visit",
+        "generatorInvoiceId": "MLV2-DX-032-191-T",
+        "service": "DIAGNOSTIC",
+        "billMinor": 3728486,
+        "diagnosisCode": "M54.5",
+        "historyEpisodeId": ""
+      }
+    ]
+  },
+  "criterion": "Both ordinary cases must have OOD off, risk below E4 threshold, and REQUEST_EVIDENCE. The near-duplicate must route directly to PANEL_REVIEW."
+}
