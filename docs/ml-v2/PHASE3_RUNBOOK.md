@@ -24,7 +24,7 @@ The build writes `data/dev-lite/channel-artifacts/ml-seq5`. The original sequenc
 
 ## Start a rehearsal
 
-Use the retained sequence-6 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. Add `-Onboarding` to `Start` when the rehearsal includes approving a new customer. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and the retained artifact, catalog and release settings.
+Use the retained sequence-6 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. Add `-Onboarding` to `Start` when the rehearsal includes approving a new customer. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The supervised E4 demo keeps the exploratory vendor logistic shadow disabled.
 
 Startup verifies the selected package and sequence against all five peers. New E4 requests pin `predicateVersion: 1`. The absence of the pin distinguishes historical requests, which retain the original evidence format. The insurer dossier carries the signed public predicate bodies for new approvals and continues to use the private revision proof to check the episode bill. [Phase 4b lifecycle evidence](../results/ml-phase4b-closeout-2026-12-01.md)
 
@@ -50,6 +50,8 @@ node benchmarks/ml-v2/demo-history/import.mjs --top-up
 ```
 
 The offline next-day trial tested up to ten additional diagnostic claims at the observed baseline. Both ordinary cases stayed in distribution in that sweep. Treat ten as the tested upper count for that date and fixture set. Same-day episodes are excluded from each other's priors and enter the next day's history, so retest unusual bursts before relying on that guidance.
+
+The finisher's ignored `.project-context/implementation/finisher/demo-customers.json` records synthetic customer emails, member IDs and active diagnostic policies. Use one of these customers for a prepared first visit. The Insurer must choose **Verify patient association** before the customer can select that episode. Keep subsequent claim dates non-overlapping for the same customer and service. See the [pre-demo checklist](../defence-checklist.md) and [four owner journeys](../scenario-cookbook.md).
 
 ### Worker restart
 

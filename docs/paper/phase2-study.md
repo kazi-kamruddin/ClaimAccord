@@ -1,5 +1,16 @@
 # Failure-aware Oracle adjudication in a Fabric health-insurance prototype: a controlled evaluation
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The current numeric source for the thesis is the ML results register. The earlier research draft below predates the E4, v3 and LevelDB measurement stages.
+
+[Results register](../ml-v2/RESULTS_REGISTER.md) · [Runbook](../ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](../results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 **Implementation:** Block-Insure Fabric research prototype. **Protocol/fault-study baseline:** `da58820`. **Load-workload baseline:** `de0c65a`. **Working-tree sources and raw evidence:** [manifest](../results/phase2-manifest.json) and [index](../results/phase2-evidence-index.md). **Experiment ledger:** `insurance-phase2-20260926`.
 
 **Historical scope:** Results and credential-revocation behavior below describe the Phase 2 September baseline. Later source hardening rechecks credential activity when an existing presentation is used for a new Oracle request or positive reveal. The 2 October audit repaired a benchmark fixture and updated web dependencies but did not rerun this study; see [hardening status](../results/hardening-20260927.md) and the local `.project-context/03_CURRENT_STATE.md` for current-source limits.

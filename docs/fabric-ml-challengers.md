@@ -1,5 +1,16 @@
 # Fabric synthetic challenger comparison
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The current model is the selected E4 EBM. The earlier challenger comparison below uses an older feature set and routing protocol.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 ## Protocol fixed before the first comparison
 
 The experiment asks whether simpler explanations or peer-relative temporal

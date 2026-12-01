@@ -1,5 +1,16 @@
 # Medical development workflow
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+For the current defence demo, use the supervised sequence-6 startup and Hospital 2 history top-up. The older direct deployment and CouchDB measurements below describe prior runs.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 ## Current position — R2 on sequence 4 (26 November 2026)
 
 The sections below are dated development records, from the earliest rehearsals (sequences 1–7 on the superseded ledger) to the 24 November seed, R1 and the pre-R2 backup. They stay as history. The current demonstration runs on the retained 24 November ledger at **sequence 4**, package `7240d4c0…82b1`, started and stopped with `scripts\r2-demo.ps1`, and is described in these documents:

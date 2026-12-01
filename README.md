@@ -2,7 +2,7 @@
 
 [![Fabric CI](https://github.com/kazi-kamruddin/Block-Insure_fabric/actions/workflows/quality.yml/badge.svg?branch=main&event=push)](https://github.com/kazi-kamruddin/Block-Insure_fabric/actions/workflows/quality.yml)
 
-**[R2 medical demo](docs/results/r2-journeys-2026-11-26.md)** — retained LevelDB ledger with signed-source processing, panel decisions, appeal and simulated BDT payouts.
+**[Current medical demo](docs/ml-v2/PHASE3_RUNBOOK.md)** — retained LevelDB ledger with E4 verify-before-pay routing, panel decisions, appeal and simulated BDT payouts.
 
 Block-Insure Fabric is the permissioned Hyperledger Fabric evolution of the
 Block-Insure insurance platform. It retains the insurance workflows from
@@ -10,7 +10,7 @@ the Ethereum prototype—policies, claims, clinical cross-checking, auditor
 review, banking, and evidence auditability—while using organization-issued
 identities and Fabric ledger controls.
 
-## Current architecture (final)
+## Current architecture
 
 The thesis demonstration uses `insurance-dev-lite-190`, a LevelDB channel
 with five business MSPs, one Raft orderer, Go chaincode and a Next.js
@@ -22,20 +22,21 @@ evidence files stay off-ledger, with references and digests on the ledger.
 Three Oracle subjects in one OracleMSP run on the same host. Quorum requires
 two exact matches on the request-pinned fact vector and routing decision.
 Source records carry signed authority, origin
-and derivation data. Two matching reveals can route an eligible diagnostic
-claim automatically. Cases requiring review use a four-person panel with
+and derivation data. An eligible diagnostic claim can qualify for automatic
+approval once exact quorum agrees and chaincode verifies independent Bank
+payment evidence. Cases requiring review use a four-person panel with
 three approvals or two rejections. Bank settlement uses simulated BDT and
 checks the current version's approval certificate.
 
-The retained definition is chaincode 1.9.0 at lifecycle sequence 4,
-package `7240d4c0…82b1` (binary `398ee940…e344`). A single shared ccaas
-process serves the peers. DEMO revision 1, E3 routing and the six-auditor
-roster are active. R2 adds sealed votes, Auditor-peer disclosure,
-three-share audit sampling and certificate v3. Sequence 4 adds one protocol
-guarantee: once any Oracle result or panel vote is revealed, no further
-sealed commitment is accepted, whatever the proposal timestamp. S-B is
-simulated regulator data. [Dated R2 evidence](docs/results/r2-journeys-2026-11-26.md) ·
-[Sequence 4 record](docs/results/session-c-2026-11-26.md)
+The retained definition is chaincode `1.11.0-ml` at lifecycle sequence 6.
+A shared CCaaS process serves the peers. The active E4 release uses policy
+`verify-before-pay-v3`, a 180-second payment evidence window and a
+manifest-pinned Hospital 2 operating history. New requests require chaincode
+checks on the signed licence, accreditation, tariff and Bank payment
+content. S-B is simulated regulator data. Sealed votes, Auditor-peer
+disclosure and certificate v3 remain part of the medical workflow.
+[Sequence 6 evidence](docs/results/ml-phase4b-closeout-2026-12-01.md) ·
+[Historical sequence 4 record](docs/results/session-c-2026-11-26.md)
 
 [Deployment provenance](docs/provenance.md) · [Dev-lite runbook](docs/dev-lite-medical.md) · [R2 design](docs/oracle-v2/R2-DESIGN.md) · [Defence checklist](docs/defence-checklist.md) · [Historical deployments](docs/archive/README.md)
 

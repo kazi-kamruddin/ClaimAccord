@@ -5,10 +5,12 @@ param(
     [switch]$Onboarding,
     [switch]$Collections,
     [switch]$ReadOnly,
-    [string]$ProfilePath = (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json')
+    [Parameter(DontShow)][switch]$SupervisorChild,
+    [string]$ProfilePath
 )
 
 $ErrorActionPreference = 'Stop'
+if (!$ProfilePath) { $ProfilePath = Join-Path $PSScriptRoot 'profiles/dev-lite-190.json' }
 $ProfilePath = (Resolve-Path -LiteralPath $ProfilePath).Path
 $definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
 $root = if ($definition.repoRoot) { $definition.repoRoot } else { Split-Path -Parent $PSScriptRoot }
@@ -30,6 +32,33 @@ $paymentPort = 3414
 if (($Action -in @('StopWorker','RestartWorker')) -ne [bool]$Worker) { throw 'Specify -Worker only with StopWorker or RestartWorker.' }
 if (($Onboarding -or $Collections -or $ReadOnly) -and $Action -ne 'Start') { throw '-Onboarding, -Collections and -ReadOnly apply only to Start.' }
 if ($ReadOnly -and ($Onboarding -or $Collections)) { throw '-ReadOnly cannot be used with -Onboarding or -Collections.' }
+if ($SupervisorChild -and $Action -ne 'Start') { throw 'The supervisor child only starts the demo.' }
+
+if ($Action -eq 'Start' -and -not $SupervisorChild) {
+    New-Item -ItemType Directory -Path $logs -Force | Out-Null
+    $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-ffff') + "-$PID"
+    $stdout = Join-Path $logs "$stamp-start.out.log"
+    $stderr = Join-Path $logs "$stamp-start.err.log"
+    $shell = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } else { 'pwsh.exe' }
+    $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+        ('"{0}"' -f $PSCommandPath), 'Start', '-SupervisorChild', '-ProfilePath', ('"{0}"' -f $ProfilePath))
+    if ($Onboarding) { $arguments += '-Onboarding' }
+    if ($Collections) { $arguments += '-Collections' }
+    if ($ReadOnly) { $arguments += '-ReadOnly' }
+    # Wait for the supervisor itself rather than detached workers or a caller's output pipe.
+    $child = Start-Process -FilePath (Join-Path $PSHOME $shell) -ArgumentList $arguments -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    try {
+        # Windows PowerShell must retain the process handle to read the exit code.
+        $null = $child.Handle
+        if (-not $child.WaitForExit(300000)) {
+            throw "Demo startup did not return within five minutes. Check Status and the retained startup logs at $stdout and $stderr."
+        }
+        Get-Content -LiteralPath $stdout
+        if ($child.ExitCode -ne 0) { throw "Demo startup failed (exit $($child.ExitCode)). Diagnostics: $stderr" }
+    } finally { $child.Dispose() }
+    return
+}
 
 function Get-Containers {
     $lines = @(& docker ps --all --no-trunc --filter "label=com.docker.compose.project=$project" --format '{{.ID}}|{{.Names}}|{{.State}}')
@@ -258,9 +287,7 @@ try {
     $runtimeJson = & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs') --profile $ProfilePath
     if ($LASTEXITCODE) { throw 'The active R2 profile or package did not pass its identity check.' }
     $runtime = $runtimeJson | ConvertFrom-Json
-    if (-not (Test-Path -LiteralPath (Join-Path $root 'apps/web/.next/standalone/server.js') -PathType Leaf)) {
-        throw 'Build the production web app offline before starting the demo.'
-    }
+    & $appScript -R2Demo -Production -CheckProduction -ProfilePath $ProfilePath
     $foreign = @(& docker ps --filter 'label=com.docker.compose.service=orderer' --format '{{.Names}}')
     if ($LASTEXITCODE -or $foreign.Count) { throw 'The R2 demo needs exclusive use of Fabric. Check running orderers and the Docker engine.' }
     $existing = Get-Containers

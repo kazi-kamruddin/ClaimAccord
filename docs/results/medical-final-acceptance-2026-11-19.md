@@ -1,5 +1,16 @@
 # Final isolated Fabric medical acceptance
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+This document records earlier medical acceptance. Use the current sequence-6 runbook for the retained defence stack.
+
+[Results register](../ml-v2/RESULTS_REGISTER.md) · [Runbook](../ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 **PASSED** on 19 November 2026 for the isolated medical demonstration.
 The routine recovery and governed appeal cases each had exactly one
 BDT 40 payout. The governed case ran for 475.3 seconds with zero retries

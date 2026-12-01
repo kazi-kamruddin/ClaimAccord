@@ -9,12 +9,21 @@ const factLabels: Record<string, string> = {
   serviceAccredited: "Service accreditation", tariffBand: "Regulator tariff", receiptConsistent: "Receipt consistency", paymentOccurred: "Independent payment",
 };
 const decisionLabels = { AUTO_APPROVE: "Automatic approval", PANEL_REVIEW: "Panel review", INTEGRITY_FAIL: "Evidence integrity issue · Panel review", REQUEST_EVIDENCE: "Awaiting independent payment evidence" };
+const evidenceTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Dhaka", year: "numeric", month: "short", day: "numeric",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
 
 export function MedicalOracleV2({ view, isClaimant, busy, onAction }: {
   view: MedicalReviewView; isClaimant: boolean; busy: boolean; onAction: (command: MedicalReviewCommand) => void;
 }) {
   if (!view.oracleV2) return null;
   const request = view.oracle;
+  const evidenceDeadline = request?.evidenceDeadline;
+  const evidenceOpen = request?.status === "WAITING_PAYMENT" || request?.status === "PENDING";
+  let decision = request?.decision ? decisionLabels[request.decision] : request?.finalizationCode || "Awaiting Oracle results";
+  if (request?.status === "WAITING_PAYMENT") decision = decisionLabels.REQUEST_EVIDENCE;
+  if (request?.finalizationCode === "V3_PREDICATE_MISMATCH") decision = "Signed evidence content mismatch · Panel review";
   let factVector: { facts: Record<string, { status: string; integrity?: string }>; tariffBand: string; receiptCheck: string; modelAdvice?: string; riskScoreUnits?: number; thresholdUnits?: number } | undefined;
   if (request?.factVectorJSON) {
     try { factVector = JSON.parse(request.factVectorJSON); } catch { /* Ledger details remain unavailable. */ }
@@ -32,9 +41,11 @@ export function MedicalOracleV2({ view, isClaimant, busy, onAction }: {
   const waitingForReceipt = (!request || request.claimVersion !== view.claim.version) && isClaimant && view.documents.length > 0 && view.facts?.service === "DIAGNOSTIC" &&
     ["SUBMITTED", "APPEAL_SUBMITTED"].includes(view.claim.status);
   return <>
-    {request && <section className="medicalSubpanel oracleDecisionPanel" aria-label="Oracle v2 evidence decision">
+    {request && <section className="medicalSubpanel oracleDecisionPanel" aria-label="Oracle evidence decision">
       <h3>Oracle evidence decision</h3>
-      <p>{request.decision ? decisionLabels[request.decision] : request.finalizationCode || "Awaiting Oracle results"}</p>
+      <p>{decision}</p>
+      {evidenceOpen && evidenceDeadline && Number.isFinite(Date.parse(evidenceDeadline)) &&
+        <p>Payment evidence deadline · <time dateTime={evidenceDeadline}>{evidenceTime.format(new Date(evidenceDeadline))} Dhaka time</time></p>}
       {factVector && <dl className="planFacts">
         {Object.entries(factVector.facts).map(([name, fact]) => <div key={name}><dt>{factLabels[name] ?? name}</dt>
           <dd>{fact.status.replaceAll("_", " ")}{fact.integrity ? ` · ${fact.integrity.replaceAll("_", " ")}` : ""}</dd></div>)}
@@ -44,7 +55,7 @@ export function MedicalOracleV2({ view, isClaimant, busy, onAction }: {
         {factVector.riskScoreUnits !== undefined && <div><dt>Model risk</dt><dd>{(factVector.riskScoreUnits / 10_000_000).toFixed(2)}%</dd></div>}
       </dl>}
       {request.finalizedAt && <OracleExplanation requestId={request.id} />}
-      {["PENDING", "WAITING_PAYMENT"].includes(request.status) && (view.readAt ?? 0) > Date.parse(request.revealDeadline) &&
+      {evidenceOpen && (view.readAt ?? 0) > Date.parse(request.revealDeadline) &&
         <button type="button" className="secondary button" disabled={busy} onClick={() => onAction({ action: "oracleTimeout", requestId: request.id })}>Close timed-out Oracle request</button>}
     </section>}
     {waitingForReceipt && <section className="medicalSubpanel receiptConfirmationPanel">

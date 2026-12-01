@@ -1,5 +1,16 @@
 # Oracle protocol properties
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+V3 keeps exact agreement over the vector and decision. An eligible round-one claim can request Bank payment evidence once. Risk, OOD and the fraud singleton can refer directly. The bounded versioned model verifies four content predicates and retains the legacy counterexample separately.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 The 2-of-3 profile uses a strict-majority quorum, `K = 2`, over `N = 3`
 certificate-bound workers.
 

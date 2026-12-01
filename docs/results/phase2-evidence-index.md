@@ -29,3 +29,4 @@ These entries describe the ML follow-up on the retained LevelDB demonstration le
 | Claims and limitations for thesis writing | [Results register](../ml-v2/RESULTS_REGISTER.md) |
 | Generator reproduction inputs and release candidate verification | [Manifest](../../benchmarks/ml-v2/generator/reproducibility-manifest.json), [Release checklist](../../benchmarks/ml-v2/generator/RELEASE_CHECKLIST.md) |
 | Phase 4b versioned evidence content and deployment | [Close-out](ml-phase4b-closeout-2026-12-01.md), [TLC follow-up](oracle-v3-phase4b-formal-2026-12-01.md), [TLC JSON](oracle-v3-phase4b-formal-2026-12-01.json) |
+| Sequence 6 finisher, current readback and operating readiness | [Health assessment](finisher-health-assessment.md), [Cold starts, browser claim and pool](finisher-demo-readiness.md), [Owner checklist](../defence-checklist.md) |

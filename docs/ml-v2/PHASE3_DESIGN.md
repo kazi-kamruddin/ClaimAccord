@@ -1,6 +1,6 @@
 # Phase 3 verify-before-pay design
 
-The sequence-5 candidate targets the dev-lite medical checkout. Deploy only after the offline gates and a separate owner approval. E4 refers to the frozen Task C EBM, with calibration boundary 170731707 score units. The inclusive threshold selects 1,242 of 5,004 eligible calibration rows because 410 share the boundary score.
+The retained LevelDB deployment is sequence 6 on `insurance-dev-lite-190`. Sequence 5 introduced this verify-before-pay design. Sequence 6 added the public predicate content checks described below. E4 refers to the frozen Task C EBM, with calibration boundary 170731707 score units. The inclusive threshold selects 1,242 of 5,004 eligible calibration rows because 410 share the boundary score.
 
 ## Policy and canonical contracts
 
@@ -51,4 +51,4 @@ At first-round quorum `RevealOracleResultV2` terminates the request and creates 
 
 ## Verification
 
-Offline verification covers the calibration replay, the Go state and policy tests, Node/Go proof vectors, pinned E2/E3 compatibility, E4 byte equality, bounded retries, payment publication scope, and the isolated web gates. Package the verified code twice using the cached toolchain. After approval, back up the preserved stack, verify the scratch rehearsal, then follow the sequence-5 lifecycle and test all five journeys. Treat the sequence-4 evidence and validators as historical checkpoints.
+Offline verification covers calibration replay, Go state and policy tests, Node/Go proof vectors, pinned E2/E3 compatibility, E4 byte equality, bounded retries, payment publication scope and the isolated web gates. The sequence-6 close-out records the stopped-stack backup, scratch rehearsal, five-peer lifecycle readback and live acceptance. [Sequence 6 evidence](../results/ml-phase4b-closeout-2026-12-01.md)

@@ -1,5 +1,16 @@
 # Fabric transaction endorsement matrix
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The versioned reveals use eligible OracleMSP and InsurerMSP peers with access to the private episode revision. The Bank initiates S-D publication through its scoped signer. This is separate from the exact two-subject Oracle agreement and from the applicable collection endorsement and settlement policies.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 Source review dated 25 November 2026. The matrix includes legacy paths and records the original sequence-1 deployment. The retained LevelDB ledger now runs R2 1.9.0, committed sequence 4 (26 November 2026), with the same endorsement policy and collection configuration as sequence 3. The signatures listed here come from deployment source. Use the dated R2 readback and journey record for current package identity and live collection evidence. [R2 readback](results/r2-journeys-2026-11-26.md#pre-freeze-readback)
 
 Each row uses chaincode endorsement **C**, `OutOf(2, InsurerMSP.peer, HospitalMSP.peer, AuditorMSP.peer, BankMSP.peer, OracleMSP.peer)`. The collection column records conditional private-state accesses. Collection writes use the applicable collection endorsement policy. Private reads need an eligible peer with the data needed for simulation. The public portions of a transaction still use **C**. The collection endorsement policies each provide two qualifying organizations, so the same two signatures can satisfy **C** on paths writing to one collection. [Dev-lite definition](../network/scripts/dev-lite.sh#L121) · [Legacy definition](../network/scripts/deploy-chaincode.sh#L21)

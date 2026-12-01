@@ -6,16 +6,18 @@
 param(
     [switch]$TwoOracles, [switch]$CouchDB, [switch]$Collections,
     [switch]$Email, [switch]$Onboarding, [switch]$Production, [switch]$ReadOnly, [switch]$Stop,
-    [switch]$R2Demo, [ValidateRange(1,3)][int]$Worker,
-    [string]$ProfilePath = (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json')
+    [switch]$R2Demo, [switch]$CheckProduction, [ValidateRange(1,3)][int]$Worker,
+    [string]$ProfilePath
 )
 $ErrorActionPreference = 'Stop'
+if (!$ProfilePath) { $ProfilePath = Join-Path $PSScriptRoot 'profiles/dev-lite-190.json' }
 if ($Onboarding -and $CouchDB) { throw '-Onboarding requires the LevelDB dev-lite profile.' }
 if ($ReadOnly -and ($Collections -or $Email)) { throw '-ReadOnly depends on local demo delivery and disables premium collection.' }
 if ($R2Demo -and ($CouchDB -or $TwoOracles -or $Email -or $Onboarding -or (-not $Production -and -not $Stop))) {
     throw '-R2Demo uses the supervised LevelDB production profile.'
 }
 if ($Worker -and -not $R2Demo) { throw '-Worker requires -R2Demo.' }
+if ($CheckProduction -and (-not $Production -or $Stop)) { throw '-CheckProduction requires -Production and excludes -Stop.' }
 $root = Split-Path -Parent $PSScriptRoot
 $definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
 $paymentPublisher = $definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml'
@@ -74,6 +76,7 @@ if ($Production) {
     if ($newerSource) {
         throw "Standalone web build is older than $($newerSource.Name). Stop Fabric and rebuild before starting with -Production."
     }
+    if ($CheckProduction) { return }
     $env:PORT = "$port"
     $env:HOSTNAME = '127.0.0.1'
     $webArguments = @('scripts/start-standalone.mjs')
@@ -194,6 +197,7 @@ $env:ORACLE_E2_NODE_VERSION = $definition.nodeVersion
 if ($R2Demo) {
     $env:FABRIC_MEDICAL_SOURCE_PUBLISHER = if ($ReadOnly) { 'false' } else { 'true' }
     $env:ORACLE_R2_DEMO = 'true'
+    if ($paymentPublisher) { $env:ORACLE_PROVIDER_SHADOW_ENABLED = 'false' }
     $sourceUrls = @{}
     foreach ($ordinal in 1,2,3) {
         $ports = if ($ordinal -eq 2) { $definition.r2Demo.mirrorAdapterPorts } else { $definition.r2Demo.directAdapterPorts }

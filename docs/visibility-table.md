@@ -1,5 +1,16 @@
 # Dev-lite 1.9.0 field visibility
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+Sequence 6 puts only the canonical public licence, accreditation, tariff and payment predicate fields in versioned proof bundles. Invoice and receipt bodies remain behind scoped adapters and private data checks. The UI uses the ledger evidence deadline and a readable signed-content mismatch label.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 This source review covers the LevelDB dev-lite medical workflow on
 `insurance-dev-lite-190`. Fabric channel members with peer ledger access can
 inspect public state and committed transaction history. Browser-facing role

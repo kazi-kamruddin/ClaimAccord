@@ -176,6 +176,8 @@ export function StatusBadge({
     medical_audit_pending: "Held for random audit sampling",
     oracle_failed: "Oracle did not auto-approve",
     request_evidence: "Awaiting independent payment evidence",
+    waiting_payment: "Awaiting independent payment evidence",
+    v3_predicate_mismatch: "Signed evidence content mismatch",
     held: "Held: panel capacity",
   };
   const display = label ?? labels[statusSlug] ?? status.replaceAll("_", " ");

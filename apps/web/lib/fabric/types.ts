@@ -395,6 +395,7 @@ export type MedicalTimingProfile = "REAL" | "DEMO";
 
 export type OracleRequest = {
   predicateVersion?: 1;
+  evidenceDeadline?: LedgerTimestamp;
   timingProfile?: MedicalTimingProfile;
   patientTokenKeyVersion?: number;
   protocolVersion?: "v2";
@@ -429,7 +430,7 @@ export type OracleRequest = {
   expectedResponses: number;
   commitmentCount: number;
   revealCount: number;
-  status: "PENDING" | "CONSENSUS" | "FAILED";
+  status: "PENDING" | "WAITING_PAYMENT" | "CONSENSUS" | "FAILED";
   verifiedResult: boolean;
   resultHash: string;
   finalizationCode: "" | "EXACT_CONSENSUS" | "NEGATIVE_RESULT" | "CONFLICT" | "TIMEOUT" | "ESCALATED_TIMEOUT" | "MODEL_HELD" | "V3_PREDICATE_MISMATCH";
