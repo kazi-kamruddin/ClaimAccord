@@ -1,0 +1,54 @@
+{
+  "schema": "blockinsure-task-c-release-reproducibility-v1",
+  "baselineCommit": "e885fa37049610cca17d9041e88a2b47fc9ccdba",
+  "runtime": "Node.js v24.16.0",
+  "hashAlgorithm": "SHA-256 over file bytes",
+  "inputs": {
+    "benchmarks/ml-v2/generator/cohort.mjs": "656bba9a730acfd49d9f622daff1653dcd1e00823b5173a6f7462e84056c1c70",
+    "benchmarks/ml-v2/generator/generate.mjs": "81a4f7f9d16461d69653a0615782c4a547d6e3b68ab919e3b082c8cc6184b79f",
+    "benchmarks/ml-v2/generator/generator.test.mjs": "c97e780419595f71be6d175937f9e4b54709a8778ed25893b2101757b7de9c28",
+    "benchmarks/ml-v2/generator/realism.mjs": "9b2ab7cf83925504e1134d0a42cf7f19f037fd5f06cdd0fff877b8539f4e3025",
+    "data/research/ml-v2/dataset-facts.json": "3b4b913a0a6aec2346c443deeb0880835bbf5046651a210401d6f0952bb38c76",
+    "services/oracle-worker/src/privacy.mjs": "80e89963907cba509d2ef0ee58b726aaac9c0c831f7242be752d6cc31c50fa95",
+    "services/oracle-worker/src/protocol.mjs": "1da2b0169ee546b1f365ef9af676d5fbbe7bea299588843892ad83d416e4fe7a",
+    "services/oracle-worker/src/registry.mjs": "6e39475b0569a11b9cb645a5ce38060139bb25714e7efd98bde0d7f739b88b3e",
+    "services/oracle-worker/src/v2/canonical.mjs": "52f34efc19d78b931d517e8b06d16fb7cdc3cced2a3b387b5f783f14dddd5981",
+    "services/oracle-worker/src/v2/evaluator-v2.mjs": "316730ffdf3c67168e46a39a7af37e95a60274b35f3d5dee44cb0cc0da5b8bae",
+    "services/oracle-worker/src/v2/fact-vector.mjs": "a520ab04bf850127d675af59dd167894f3c817c4cb2ca2fe79358d22c0357128",
+    "services/oracle-worker/src/xgboost.mjs": "76c3ad2bb09f983cccfde9e70f00bf6680ee9dc0c1a6b4b71be2a9578f5c3a5c",
+    "services/oracle-worker/frozen/bundle.json": "e83eab8c8df7c9996471c754d352d9201ffd30246184c72cd1943c612d2ab380",
+    "services/oracle-worker/frozen/context.cjs": "95842cfa612bf6c3220ee63d12b3b9cd3fb368f8591e9c60f256bcbaf1654a33",
+    "services/oracle-worker/frozen/continuous.cjs": "9d81cc13ed8c9980c784e9250822d3c16215cc9d42f135f7de77d36f6ba6247a",
+    "services/oracle-worker/frozen/observable.cjs": "8a8066f60312aa4c3f67952392e153e2127282d9617749f1146956a829b242ab",
+    "services/oracle-worker/frozen/provenance.json": "873747ae25440fcd445745d74391a5bff39b39b3296b5c75b5f146a44aa820cf",
+    "services/oracle-worker/frozen/triage-policy.json": "0cb01b4fd4d8a7acf352795a3ac35a3a462a862c42e5c1747ed6c7c78a8e542b",
+    "services/oracle-worker/frozen/xgboost.cjs": "6f1e260f1930582fe4200f3e78cb5f4998e3283b04ccd04b054e0584c062cae5"
+  },
+  "taskC": {
+    "seed": 20261130,
+    "casesPerHospital": 834,
+    "targets": 50040,
+    "totalPositives": 6000,
+    "generatorSourceSha256": "67bc0d85c73df694bab6d8d76f5e900965f3f481194f40be689ed3003cccd132",
+    "featureExtractorSha256": "4954e2d2c71422d415c1d50d32687412479fee5bf61a3a9e283760726e6120b4",
+    "directory": "data/research/ml-v2/task-c-52bf7de7600c",
+    "outputs": {
+      "manifest.json": "73342733f22adaa1cd1f0da0bc0737c2d8c74e6d4a621d3ea335775db6df8e1d",
+      "train.jsonl": "732bcbda75cfc937ab6abed464886aaf43fc6a936a0fa5e1449ff963aec993ad",
+      "calibration.jsonl": "43f01e8d5fc34407cb8e459a603892e5d93163b844ea53333ab0cd410567a09c",
+      "conformal.jsonl": "0a77794c0b55c05682e45834b7e0433b6925cc96e75309c88dfe7c0817c96170",
+      "test.jsonl": "0db9635063b54803d0f5d15780deda8864e18495c06d9a9ca9c9dc769799dfc5",
+      "sealed.jsonl": "6922dfef8259df0272ef56aaef3449d3334f4b80f51e941c87a36777050acbb1"
+    }
+  },
+  "demoHistoryProvenance": {
+    "seed": "demo-history-hospital-2-v1",
+    "split": "calibration",
+    "site": "HSP-MLV2-032",
+    "casesPerHospital": 834,
+    "anchorDate": "2026-11-30",
+    "lookbackDays": 90,
+    "rows": 186,
+    "canonicalRowsSha256": "6d5264cc41e45f772d2b6a8c0d08ffebc8d42f7275b4c3b3efcdffa6d2335537"
+  }
+}

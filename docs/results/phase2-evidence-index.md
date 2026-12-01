@@ -14,3 +14,17 @@ The experiment used the isolated `insurance-phase2-20260926` channel with `insur
 | Exclusions and corrections | [record](phase2-exclusions.md) | Read alongside load results |
 
 The Caliper fixture is one synthetic active policy and one finalized invoice. The offered-rate sweep is a local Gateway benchmark and is separate from full browser journeys. Logs include an invalid-invoice pilot and an interrupted corrected attempt, both excluded from the three complete repetitions as described in the exclusion record. The reference article's publisher abstract was available; its full text was unavailable, so mechanism-level novelty is unresolved.
+
+## December 2026 ML evidence
+
+These entries describe the ML follow-up on the retained LevelDB demonstration ledger and the offline bounded checks. September measurements above are historical.
+
+| Evidence | Source |
+| --- | --- |
+| Phase 3 hospital history, live replay and dated OOD correction | [Close-out](ml-phase3-history-closeout-2026-11-30.md) |
+| Phase 4 verification, test results and source corrections | [Close-out](ml-phase4-closeout-2026-12-01.md) |
+| Bounded Oracle v3 baseline, mutant traces, semantic finding and unchanged formal regressions | [Formal report](oracle-v3-formal-2026-12-01.md), [JSON report](oracle-v3-formal-2026-12-01.json), [Source mapping](../../formal/oracle-v3/README.md) |
+| Offline Go S1 verification times and input hashes | [Go report](ml-phase4-go-verification-2026-12-01.md) |
+| Fresh LevelDB protocol and transaction timings | [Latency report](ml-phase4-latency-2026-12-01.md) |
+| Claims and limitations for thesis writing | [Results register](../ml-v2/RESULTS_REGISTER.md) |
+| Generator reproduction inputs and release candidate verification | [Manifest](../../benchmarks/ml-v2/generator/reproducibility-manifest.json), [Release checklist](../../benchmarks/ml-v2/generator/RELEASE_CHECKLIST.md) |

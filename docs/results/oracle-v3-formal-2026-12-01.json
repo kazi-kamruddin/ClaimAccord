@@ -1,0 +1,997 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-01T07:15:31.486Z",
+  "finishedAt": "2026-12-01T07:20:38.698Z",
+  "localRunDirectories": [
+    "data/oracle-v3-formal/20261201T071531486Z-8092",
+    "data/oracle-v3-formal/20261201T071927753Z-20148"
+  ],
+  "environment": {
+    "javaVersion": "openjdk version \"17.0.21.1\" 2026-11-17\r\nOpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)\r\nOpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)",
+    "jvm": [
+      "-XX:+UseSerialGC",
+      "-Xmx512m"
+    ],
+    "workers": 1,
+    "fingerprintPolynomial": 0,
+    "jarSha256": "9d36716ffb5e49d1ba8fae4651eba59f3189887e12eb90e204a42d2e6e993fef"
+  },
+  "source": {
+    "gitHead": "e885fa37049610cca17d9041e88a2b47fc9ccdba",
+    "sha256": {
+      "chaincode/insurance-contract/src/oracle.go": "5082552aacc47c71716bdc0bbe60b1aa4be16075e1b2ef95a1952e708a8230e1",
+      "chaincode/insurance-contract/src/oracle_v2.go": "cdb44a030640d3b86f9452b366b2a07b782847317a54ce2aa52e4f4aadd69043",
+      "chaincode/insurance-contract/src/oracle_v2_canonical.go": "42e7723371a055f308a8cf47aee0cba3b27fd7ca8c756707013b819144222d46",
+      "chaincode/insurance-contract/src/oracle_v3.go": "b5c375f37c93ee3824577460ea780720becf7664d3d6d4706e0d330fc39b3fce",
+      "chaincode/insurance-contract/src/oracle_v3_evidence.go": "7a49b4d0850f7a8cd1e691073e6d027eeeda71dcb18d902b53dc7cb3256c5aa1",
+      "chaincode/insurance-contract/src/medical_approval.go": "271d95d2cf6f6cb8e20ee79f3c6455a9ab5c9189ec2f413ca011c5f1f1e67c0a",
+      "chaincode/insurance-contract/src/medical_approval_v3.go": "73ad0b312096c16d4a708fb50db497dd75ae3a2d9ae30576977ce4f1067b48ce",
+      "chaincode/insurance-contract/src/medical_v3_governance.go": "fb5d0de8080b1b44a35bf940c848caf4098189bcf2a0bc764e96899b2d1b6131"
+    },
+    "v3ImplementationCommit": "75b16a53e736bad26a86895cdb8b8682caee736c"
+  },
+  "deploymentReference": {
+    "kind": "prior-readback-and-offline-archive-verification",
+    "channel": "insurance-dev-lite-190",
+    "chaincodeVersion": "1.10.0-ml",
+    "lifecycleSequence": 5,
+    "database": "LevelDB",
+    "packageSha256": "ec8b643592768a4d64e266c5bed7b77d848aea2840911797b84681bdf9d2baa9",
+    "binarySha256": "86ac07f36f6e799bcdc6c2ee859def8961f93bd1e1516f47317712a1c62c7a4f",
+    "archivedPackageAndBinaryHashMatch": true,
+    "historicalLedgerCheckpoint": {
+      "date": "2026-12-01",
+      "timezone": "Asia/Dhaka",
+      "peerCount": 5,
+      "height": 1322,
+      "head": "74ef85292a118d65cf0476df1d23cb41c0e2454e617c3c0801b593131b46727e",
+      "evidence": "docs/results/ml-phase3-history-closeout-2026-11-30.md"
+    },
+    "evidenceWindowSeconds": 180,
+    "livePanelAdmissionsPerWindow": 9007199254740991,
+    "modelPanelAdmissionsPerWindow": 1,
+    "fabricStartedForFormalRun": false
+  },
+  "cases": [
+    {
+      "name": "OracleV3",
+      "config": "formal/oracle-v3/OracleV3.cfg",
+      "configSha256": "df6fa02ea16b2ea4211eb72d88bd2ef6ab9f232511a7002160110ae730d989d7",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "PASS",
+      "exitCode": 0,
+      "statesGenerated": 46447,
+      "distinctStates": 38534,
+      "statesLeftOnQueue": 0,
+      "searchDepth": 18,
+      "elapsedSeconds": 11.89,
+      "checks": [
+        {
+          "property": "NoAutoApproveWithoutVerifiedPayment",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "NoAutoApproveOnFraudSetOODOrHighRisk",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "NoAutoApproveInRoundOneWithoutPayment",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "AtMostOneEvidenceRound",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "OverflowNeverApproves",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "PanelOverridesRespected",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "DecisionBackedByExactQuorum",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "CommitmentsUnique",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "CopiedCommitmentCannotContribute",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "EveryEvidenceRequestTerminates",
+          "kind": "temporal",
+          "result": "PASS"
+        },
+        {
+          "property": "DecisionOrPanel",
+          "kind": "temporal",
+          "result": "PASS"
+        }
+      ],
+      "counterexample": null,
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/OracleV3.log"
+    },
+    {
+      "name": "AllowAnotherEvidenceRound",
+      "config": "formal/oracle-v3/mutants/AllowAnotherEvidenceRound.cfg",
+      "configSha256": "247f18351df7de0412efb5bb3a1ab2168b3a4a39cf83f2b2de57571796548a96",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 37743,
+      "distinctStates": 31007,
+      "statesLeftOnQueue": 2643,
+      "searchDepth": 12,
+      "elapsedSeconds": 10.618,
+      "checks": [
+        {
+          "property": "AtMostOneEvidenceRound",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "AtMostOneEvidenceRound",
+        "depth": 12,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 7,
+            "action": "<BankConfirms line 199, col 3 to line 203, col 90 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 8,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {<<1, <<2, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 9,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 10,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 11,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 12,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 2,\n  commits |->\n      { <<1, <<2, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/AllowAnotherEvidenceRound.log"
+    },
+    {
+      "name": "AllowDuplicateDigest",
+      "config": "formal/oracle-v3/mutants/AllowDuplicateDigest.cfg",
+      "configSha256": "fa227e56b8f8989badd4934e0d01ba6f3e379c7bcb5ef1549f28f74f62c912dc",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 1867,
+      "distinctStates": 972,
+      "statesLeftOnQueue": 762,
+      "searchDepth": 3,
+      "elapsedSeconds": 9.119,
+      "checks": [
+        {
+          "property": "CommitmentsUnique",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "CommitmentsUnique",
+        "depth": 3,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/AllowDuplicateDigest.log"
+    },
+    {
+      "name": "ApproveHeldOnRelease",
+      "config": "formal/oracle-v3/mutants/ApproveHeldOnRelease.cfg",
+      "configSha256": "6e98800f78b8076302c78f57b2bf535b301d685e27da7306a77335d0b825f376",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 12058,
+      "distinctStates": 9395,
+      "statesLeftOnQueue": 4099,
+      "searchDepth": 6,
+      "elapsedSeconds": 9.469,
+      "checks": [
+        {
+          "property": "OverflowNeverApproves",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "OverflowNeverApproves",
+        "depth": 6,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Overflow\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Overflow\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<FillPanelWindow line 224, col 3 to line 227, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Overflow\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 1,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<RevealDeadline line 217, col 3 to line 219, col 34 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Overflow\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"TIMEOUT\",\n  slots |-> 1,\n  stage |-> \"HELD\",\n  everHeld |-> TRUE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<AdvancePanelWindow line 230, col 3 to line 232, col 48 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Overflow\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"TIMEOUT\",\n  slots |-> 0,\n  stage |-> \"HELD\",\n  everHeld |-> TRUE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 1,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<AdmitHeldClaim line 235, col 3 to line 239, col 100 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Overflow\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"TIMEOUT\",\n  slots |-> 1,\n  stage |-> \"AUTO_APPROVED\",\n  everHeld |-> TRUE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 1,\n  admittedAfterHold |-> TRUE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/ApproveHeldOnRelease.log"
+    },
+    {
+      "name": "CountDecisionOnly",
+      "config": "formal/oracle-v3/mutants/CountDecisionOnly.cfg",
+      "configSha256": "66aef9ea4b7077da225f0d6f534caadf62d3b9ad566bab1a758f33a0f8174641",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 12099,
+      "distinctStates": 9434,
+      "statesLeftOnQueue": 4124,
+      "searchDepth": 6,
+      "elapsedSeconds": 9.476,
+      "checks": [
+        {
+          "property": "DecisionBackedByExactQuorum",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "DecisionBackedByExactQuorum",
+        "depth": 6,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Exact\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Exact\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Exact\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 2, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Exact\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 2, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Exact\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 2, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Exact\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 2, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 2, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 2,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/CountDecisionOnly.log"
+    },
+    {
+      "name": "IgnoreCommitmentSubject",
+      "config": "formal/oracle-v3/mutants/IgnoreCommitmentSubject.cfg",
+      "configSha256": "91f528913f10598f804e0e3760a10d91740b510029a5df31eb278d92e9e79109",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 3737,
+      "distinctStates": 2674,
+      "statesLeftOnQueue": 1692,
+      "searchDepth": 4,
+      "elapsedSeconds": 9.32,
+      "checks": [
+        {
+          "property": "CopiedCommitmentCannotContribute",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "CopiedCommitmentCannotContribute",
+        "depth": 4,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Copy\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/IgnoreCommitmentSubject.log"
+    },
+    {
+      "name": "IgnorePanelOverride",
+      "config": "formal/oracle-v3/mutants/IgnorePanelOverride.cfg",
+      "configSha256": "0e9d8af6504f64a505af4aa83fc7d801b6e3849d3c42fc64de43071af7de9bda",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 38235,
+      "distinctStates": 31412,
+      "statesLeftOnQueue": 2637,
+      "searchDepth": 12,
+      "elapsedSeconds": 9.803,
+      "checks": [
+        {
+          "property": "PanelOverridesRespected",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "PanelOverridesRespected",
+        "depth": 12,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 7,
+            "action": "<BankConfirms line 199, col 3 to line 203, col 90 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 8,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {<<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 9,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 10,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 11,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 12,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"Override\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"AUTO_APPROVE\",\n  slots |-> 0,\n  stage |-> \"AUTO_APPROVED\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>, <<2, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/IgnorePanelOverride.log"
+    },
+    {
+      "name": "IgnorePaymentProof",
+      "config": "formal/oracle-v3/mutants/IgnorePaymentProof.cfg",
+      "configSha256": "afa62b5028a8072eecc1d88ca510cf62c764f3486f4973d8486741631c6ae53c",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 37170,
+      "distinctStates": 30632,
+      "statesLeftOnQueue": 2462,
+      "searchDepth": 12,
+      "elapsedSeconds": 9.864,
+      "checks": [
+        {
+          "property": "NoAutoApproveWithoutVerifiedPayment",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "NoAutoApproveWithoutVerifiedPayment",
+        "depth": 12,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 7,
+            "action": "<BankConfirms line 199, col 3 to line 203, col 90 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 8,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {<<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 9,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 10,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 11,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 12,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"PaymentProof\", \"AnchoredRoot\", \"\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"AUTO_APPROVE\",\n  slots |-> 0,\n  stage |-> \"AUTO_APPROVED\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>, <<2, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/IgnorePaymentProof.log"
+    },
+    {
+      "name": "IgnoreRiskGate",
+      "config": "formal/oracle-v3/mutants/IgnoreRiskGate.cfg",
+      "configSha256": "555ef0c53f8a97f8813c674f321d261045ce1e70933df6dd2730d0fb04cf3941",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 38379,
+      "distinctStates": 31518,
+      "statesLeftOnQueue": 2676,
+      "searchDepth": 12,
+      "elapsedSeconds": 9.849,
+      "checks": [
+        {
+          "property": "NoAutoApproveOnFraudSetOODOrHighRisk",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "NoAutoApproveOnFraudSetOODOrHighRisk",
+        "depth": 12,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 0,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 7,
+            "action": "<BankConfirms line 199, col 3 to line 203, col 90 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 8,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {<<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 9,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 10,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 11,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 12,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |-> <<\"Routing\", \"OOD\", \"\", 2>>,\n  bankCount |-> 1,\n  decision |-> \"AUTO_APPROVE\",\n  slots |-> 0,\n  stage |-> \"AUTO_APPROVED\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>, <<2, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/IgnoreRiskGate.log"
+    },
+    {
+      "name": "SkipRoundOnePayment",
+      "config": "formal/oracle-v3/mutants/SkipRoundOnePayment.cfg",
+      "configSha256": "77f240cd04e6e9a10ca68973647a54280d27855fd24244ffba3ea11e2aebcbb2",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 8602,
+      "distinctStates": 6898,
+      "statesLeftOnQueue": 3094,
+      "searchDepth": 6,
+      "elapsedSeconds": 9.472,
+      "checks": [
+        {
+          "property": "NoAutoApproveInRoundOneWithoutPayment",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "NoAutoApproveInRoundOneWithoutPayment",
+        "depth": 6,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |-> <<\"PaymentStatus\", \"UNVERIFIABLE\", \"\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"AUTO_APPROVE\",\n  slots |-> 0,\n  stage |-> \"AUTO_APPROVED\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>, <<2, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071531486Z-8092/SkipRoundOnePayment.log"
+    },
+    {
+      "name": "SemanticLicence",
+      "config": "formal/oracle-v3/SemanticLicence.cfg",
+      "configSha256": "2d1c3a11176a40ddf1ccf00a98d1952524934c4b343f0ce4eccfcbc2dd7f2720",
+      "moduleSha256": "3b031c14d7d4f56fddb077076a56fa86538b34795a16429ac2370a248168b46f",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "SEMANTIC_COUNTEREXAMPLE",
+      "exitCode": 12,
+      "statesGenerated": 205,
+      "distinctStates": 174,
+      "statesLeftOnQueue": 19,
+      "searchDepth": 12,
+      "elapsedSeconds": 9.088,
+      "checks": [
+        {
+          "property": "AutoApprovalRequiresAttestedBasePass",
+          "kind": "invariant",
+          "result": "VIOLATED"
+        }
+      ],
+      "counterexample": {
+        "property": "AutoApprovalRequiresAttestedBasePass",
+        "depth": 12,
+        "states": [
+          {
+            "number": 1,
+            "action": "<Initial predicate>",
+            "state": "s = [ round |-> 1,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 2,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |-> {<<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 3,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 4,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 5,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 0,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 6,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 1,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 0,\n  decision |-> \"REQUEST_EVIDENCE\",\n  slots |-> 0,\n  stage |-> \"WAIT_PAYMENT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<1, 1, 1, \"REQUEST_EVIDENCE\", \"salt\">>>>,\n        <<2, <<1, 2, 1, \"REQUEST_EVIDENCE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"REQUEST_EVIDENCE\">>, <<2, 1, \"REQUEST_EVIDENCE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 7,
+            "action": "<BankConfirms line 199, col 3 to line 203, col 90 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 8,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |-> {<<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>},\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 9,
+            "action": "<SubmitCommitment line 148, col 3 to line 150, col 95 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"COMMIT\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 10,
+            "action": "<CommitDeadline line 158, col 3 to line 159, col 39 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 11,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"PENDING\",\n  slots |-> 0,\n  stage |-> \"REVEAL\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 0,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          },
+          {
+            "number": 12,
+            "action": "<SubmitReveal line 190, col 3 to line 191, col 74 of module OracleV3>",
+            "state": "s = [ round |-> 2,\n  scenario |->\n      <<\"AttestedNegative\", \"licenceActiveOnServiceDate\", \"SUSPENDED\", 0>>,\n  bankCount |-> 1,\n  decision |-> \"AUTO_APPROVE\",\n  slots |-> 0,\n  stage |-> \"AUTO_APPROVED\",\n  everHeld |-> FALSE,\n  requests |-> 1,\n  commits |->\n      { <<1, <<2, 1, 1, \"AUTO_APPROVE\", \"salt\">>>>,\n        <<2, <<2, 2, 1, \"AUTO_APPROVE\", \"salt\">>>> },\n  reveals |-> {<<1, 1, \"AUTO_APPROVE\">>, <<2, 1, \"AUTO_APPROVE\">>},\n  revoked |-> {},\n  selected |-> 1,\n  panelDay |-> 0,\n  admittedAfterHold |-> FALSE ]"
+          }
+        ]
+      },
+      "localLog": "data/oracle-v3-formal/20261201T071927753Z-20148/SemanticLicence.log"
+    },
+    {
+      "name": "OracleV2",
+      "config": "formal/oracle-v2/OracleV2.cfg",
+      "configSha256": "0689b5bfc98eee8de66f69032c2c3b1ac379f6ee6b621ce3c5b4566b7df50b53",
+      "moduleSha256": "9d9f143f4e1c1b91a6023edc5da0130a5fb1799428ffb0b0f477a9277dc916ce",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "PASS",
+      "exitCode": 0,
+      "statesGenerated": 214221,
+      "distinctStates": 76236,
+      "statesLeftOnQueue": 0,
+      "searchDepth": 11,
+      "elapsedSeconds": 11.484,
+      "checks": [
+        {
+          "property": "TypeOK",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "AtMostOneResultPerAssignee",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "CommitmentsUnique",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "CopiedCommitmentCannotContribute",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "DecisionBackedByExactQuorum",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "NoAutoApprovalWithNonPassFact",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "DecisionOrPanel",
+          "kind": "temporal",
+          "result": "PASS"
+        }
+      ],
+      "counterexample": null,
+      "localLog": "data/oracle-v3-formal/20261201T071927753Z-20148/OracleV2.log"
+    },
+    {
+      "name": "MedicalCertificate",
+      "config": "formal/medical-certificate/MedicalCertificate.cfg",
+      "configSha256": "1ca35902b14041650c237351e1828748f009d1bb21de1a5d7d596eb7597181bf",
+      "moduleSha256": "4c18ec839d73c2ffd4bd9f57eac5acd4f8ead38d3894d4e1f53aa5939cc16c91",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "PASS",
+      "exitCode": 0,
+      "statesGenerated": 1110263,
+      "distinctStates": 173318,
+      "statesLeftOnQueue": 0,
+      "searchDepth": 22,
+      "elapsedSeconds": 32.197,
+      "checks": [
+        {
+          "property": "TypeOK",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "NoPayoutWithoutCertificate",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "CoverConservation",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "OneResultPerAssignee",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "OneVotePerAuditor",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "OneEffectiveCertificatePerVersion",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "HeldPaymentRequiresExecution",
+          "kind": "invariant",
+          "result": "PASS"
+        },
+        {
+          "property": "SubmittedProgress",
+          "kind": "temporal",
+          "result": "PASS"
+        },
+        {
+          "property": "PayableSubmissionProgress",
+          "kind": "temporal",
+          "result": "PASS"
+        }
+      ],
+      "counterexample": null,
+      "localLog": "data/oracle-v3-formal/20261201T071927753Z-20148/MedicalCertificate.log"
+    },
+    {
+      "name": "MedicalCertificateSealed",
+      "config": "formal/medical-certificate/MedicalCertificateSealed.cfg",
+      "configSha256": "c78615c48ee92bff0e63a800573fec900f143b9c99429a79041d7967305b56d7",
+      "moduleSha256": "4c18ec839d73c2ffd4bd9f57eac5acd4f8ead38d3894d4e1f53aa5939cc16c91",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "PASS",
+      "exitCode": 0,
+      "statesGenerated": 3824,
+      "distinctStates": 2334,
+      "statesLeftOnQueue": 0,
+      "searchDepth": 12,
+      "elapsedSeconds": 9.133,
+      "checks": [
+        {
+          "property": "SealedAuthority",
+          "kind": "invariant",
+          "result": "PASS"
+        }
+      ],
+      "counterexample": null,
+      "localLog": "data/oracle-v3-formal/20261201T071927753Z-20148/MedicalCertificateSealed.log"
+    },
+    {
+      "name": "MedicalModelRelease",
+      "config": "formal/medical-certificate/MedicalModelRelease.cfg",
+      "configSha256": "fed84cea84fbf242035dd90b78e70e55ca7b93d87320849fc917223d16c2deea",
+      "moduleSha256": "4c18ec839d73c2ffd4bd9f57eac5acd4f8ead38d3894d4e1f53aa5939cc16c91",
+      "toolVersion": "2026.09.17.032053 (rev: 142d0ba)",
+      "result": "PASS",
+      "exitCode": 0,
+      "statesGenerated": 404,
+      "distinctStates": 153,
+      "statesLeftOnQueue": 0,
+      "searchDepth": 10,
+      "elapsedSeconds": 9.022,
+      "checks": [
+        {
+          "property": "ReleaseAuthority",
+          "kind": "invariant",
+          "result": "PASS"
+        }
+      ],
+      "counterexample": null,
+      "localLog": "data/oracle-v3-formal/20261201T071927753Z-20148/MedicalModelRelease.log"
+    }
+  ]
+}
