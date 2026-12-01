@@ -1,6 +1,6 @@
 # Phase 3 verify-before-pay rehearsal
 
-The Phase 3 candidate is chaincode `1.10.0-ml` for sequence 5 on `insurance-dev-lite-190`. The scratch channel is `insurance-scratch-seq5` at sequence 1. E2 and E3 requests retain their pinned evaluators and the v2 feed and transcript formats. Newly created requests use v3 after the governed E4 release becomes active.
+Phase 3 deployed chaincode `1.10.0-ml` at sequence 5 on `insurance-dev-lite-190`. Phase 4b deployed `1.11.0-ml` at sequence 6 on the same ledger after rehearsing at sequence 2 on `insurance-scratch-seq5`. E2 and E3 requests retain their pinned evaluators and the v2 feed and transcript formats. The governed E4 release remains active.
 
 ## Offline reproduction
 
@@ -24,7 +24,9 @@ The build writes `data/dev-lite/channel-artifacts/ml-seq5`. The original sequenc
 
 ## Start a rehearsal
 
-Use the retained sequence-5 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. Add `-Onboarding` to `Start` when the rehearsal includes approving a new customer. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and the retained artifact, catalog and release settings.
+Use the retained sequence-6 profile on `insurance-dev-lite-190`. Start the supervised stack with `powershell -ExecutionPolicy Bypass -File scripts/r2-demo.ps1 Start` and check `Status`. Add `-Onboarding` to `Start` when the rehearsal includes approving a new customer. The A–C direct and mirror adapters serve both formats. The loopback Bank listener uses port 3414 and its separate ignored S-D directory and publisher credential. The vendor logistic shadow requires `ORACLE_PROVIDER_SHADOW_ENABLED=true` and the retained artifact, catalog and release settings.
+
+Startup verifies the selected package and sequence against all five peers. New E4 requests pin `predicateVersion: 1`. The absence of the pin distinguishes historical requests, which retain the original evidence format. The insurer dossier carries the signed public predicate bodies for new approvals and continues to use the private revision proof to check the episode bill. [Phase 4b lifecycle evidence](../results/ml-phase4b-closeout-2026-12-01.md)
 
 Policy revision 1 sets `evidenceWindowSeconds=180` and `panelAdmissionsPerWindow=9007199254740991`. The owner selected the maximum cap for repeated rehearsals. The demo auth profile bypasses email-code and OTP rate limits. Coverage, duplicate screening, grant counts and per-claim protocol rules still apply. The original 20% capacity and 48-hour evidence window describe the exploratory simulation. Overflow is covered by the tests and replay.
 

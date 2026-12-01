@@ -73,10 +73,17 @@ async function evaluateOrNull(transactionName, ...arguments_) {
 }
 
 async function submit(transactionName, ...arguments_) {
+  return submitWithEndorsers(transactionName, arguments_);
+}
+
+async function submitWithEndorsers(transactionName, arguments_, endorsingOrganizations) {
   const args = arguments_.map(String);
   if (config.fabric.channelName === "insurance-dev-lite-190" && process.env.ORACLE_R2_DEMO === "true") {
     return decodeJson(await submitGuardedOracleTransaction(runtime.contract, transactionName, args, fields =>
-      log("info", "Oracle transaction status", { requestId: args[0], ...fields })));
+      log("info", "Oracle transaction status", { requestId: args[0], ...fields }), undefined, { endorsingOrganizations }));
+  }
+  if (endorsingOrganizations) {
+    return decodeJson(await runtime.contract.submit(transactionName, { arguments: args, endorsingOrganizations }));
   }
   return decodeJson(await runtime.contract.submitTransaction(transactionName, ...args));
 }
@@ -200,8 +207,14 @@ async function processRequest(requestId) {
       default:
         processPinnedRequest = (await import("./v2/worker.mjs")).processV2Request;
     }
+    const requestSubmit = (method, ...args) => {
+      if (request.modelVersion === "fabric-ebm-synthetic-e4" && request.predicateVersion === 1 && method === "RevealOracleResultV2") {
+        return submitWithEndorsers(method, args, ["OracleMSP", "InsurerMSP"]);
+      }
+      return submit(method, ...args);
+    };
     await processPinnedRequest({ request, claim: currentClaim, config, runtime, evaluate, evaluateOrNull,
-      submit: retryModule.bindOracleSubmissionDeadline(submit, request), retry, waitForRevealPhase,
+      submit: retryModule.bindOracleSubmissionDeadline(requestSubmit, request), retry, waitForRevealPhase,
       saltFor: () => protocol.buildDeterministicSalt(runtime.privateKey, request.id, config.oracleId),
       log: code => log("warn", "Oracle v2 evaluation disposition", { requestId, code }),
     }).catch(error => {

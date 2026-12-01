@@ -29,15 +29,20 @@ const sourceFiles = [
   "oracle_v2_canonical.go",
   "oracle_v3.go",
   "oracle_v3_evidence.go",
+  "oracle_v3_predicate.go",
   "medical_approval.go",
   "medical_approval_v3.go",
+  "medical_episode.go",
   "medical_v3_governance.go",
-];
+  "types.go",
+].map(file => "chaincode/insurance-contract/src/" + file).concat([
+  "services/integrations/source-adapters/medical-publisher-v3.mjs",
+  "services/integrations/source-adapters/predicate-payload.mjs",
+  "services/oracle-worker/src/v3/evidence.mjs",
+  "services/oracle-worker/src/v3/worker.mjs",
+]);
 const sha256 = file => createHash("sha256").update(readFileSync(file)).digest("hex");
-const sourceHashes = Object.fromEntries(sourceFiles.map(file => {
-  const name = "chaincode/insurance-contract/src/" + file;
-  return [name, sha256(path.join(root, name))];
-}));
+const sourceHashes = Object.fromEntries(sourceFiles.map(file => [file, sha256(path.join(root, file))]));
 const head = spawnSync("git", [
   "-c", "safe.directory=" + root.replaceAll("\\", "/"), "rev-parse", "HEAD",
 ], { cwd: root, encoding: "utf8" }).stdout?.trim() || null;
@@ -59,7 +64,11 @@ for (const file of readdirSync(path.join(modelDir, "mutants")).sort()) {
 }
 cases.push(
   { name: "SemanticLicence", cwd: modelDir, module: "OracleV3",
-    config: "SemanticLicence.cfg", semantic: true },
+    config: "SemanticLicence.cfg" },
+  { name: "SemanticPredicates", cwd: modelDir, module: "OracleV3",
+    config: "SemanticPredicates.cfg" },
+  { name: "LegacySemanticLicence", cwd: modelDir, module: "OracleV3",
+    config: "LegacySemanticLicence.cfg", semantic: true },
   { name: "OracleV2", cwd: path.join(root, "formal/oracle-v2"),
     module: "OracleV2", config: "OracleV2.cfg" },
   { name: "MedicalCertificate", cwd: path.join(root, "formal/medical-certificate"),
@@ -143,6 +152,7 @@ function run(test) {
   return {
     name: test.name,
     config: path.relative(root, configPath).replaceAll("\\", "/"),
+    localLog: path.relative(root, logPath).replaceAll("\\", "/"),
     configSha256: sha256(configPath),
     moduleSha256: sha256(path.join(test.cwd, test.module + ".tla")),
     toolVersion: version,

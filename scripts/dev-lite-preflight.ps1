@@ -3,14 +3,16 @@ param(
     [switch]$Ledger,
     [switch]$ClockOnly,
     [switch]$R2Demo,
-    [ValidateSet('insurer', 'hospital', 'auditor', 'bank', 'oracle')][string]$ClockPeer = 'insurer'
+    [ValidateSet('insurer', 'hospital', 'auditor', 'bank', 'oracle')][string]$ClockPeer = 'insurer',
+    [string]$ProfilePath = (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json')
 )
 # Read-only checks before a dev-lite demo. Changes nothing.
 # -Ledger requires ledger checks even when the dev-lite orderer is stopped.
 # -ClockOnly checks the peer clock without evaluating chaincode.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$definition = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json') | ConvertFrom-Json
+$ProfilePath = (Resolve-Path -LiteralPath $ProfilePath).Path
+$definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
 if ($definition.repoRoot) { $root = $definition.repoRoot }
 $state = Join-Path $root 'data/dev-lite'
 $results = [Collections.Generic.List[object]]::new()
@@ -77,7 +79,7 @@ if ($backups.Count) { Report 'Volume backup' 'PASS' "Latest: $($backups[-1].Name
 if ($R2Demo) {
     $runtime = & {
         $ErrorActionPreference = 'Continue'
-        & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs') 2>$null
+        & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs') --profile $ProfilePath 2>$null
     }
     if ($LASTEXITCODE) {
         Report 'R2 package and binary pin' 'FAIL' 'The active sequence or exact retained R2 package is unavailable.'
@@ -95,6 +97,12 @@ if ($R2Demo) {
         }
     })
     Report 'Retained source signing keys' $(if ($missingKeys.Count) { 'FAIL' } else { 'PASS' }) $(if ($missingKeys.Count) { "Missing: $($missingKeys -join ', ')" } else { 'Present' })
+    if ($definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml') {
+        $bankFiles = @('keys/S-D.pem','issuer-registry.json' | Where-Object {
+            -not (Test-Path -LiteralPath (Join-Path $state "source-adapters-bank/$_") -PathType Leaf)
+        })
+        Report 'Retained Bank publisher files' $(if ($bankFiles.Count) { 'FAIL' } else { 'PASS' }) $(if ($bankFiles.Count) { "Missing: $($bankFiles -join ', ')" } else { 'Present' })
+    }
 } elseif ($definition.r2CandidateRuntime) {
     $r2Directory = Join-Path $root $definition.r2CandidateRuntime.packageDirectory
     $r2Files = @('insurance-contract', 'SHA256SUMS', 'package-id.txt')
@@ -108,7 +116,7 @@ if ($R2Demo) {
 $ports = @($definition.webPort, 3311, 3312, 3313, 3330)
 if ($R2Demo) {
     $ports += @($definition.r2Demo.directAdapterPorts) + @($definition.r2Demo.mirrorAdapterPorts)
-    if ($definition.chaincodeVersion -eq '1.10.0-ml') { $ports += 3414 }
+    if ($definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml') { $ports += 3414 }
 }
 $busy = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
 if ($busy.Count) { Report 'App ports' 'WARN' "Already in use: $($busy -join ', ') (an app may already be running)" } else { Report 'App ports' 'PASS' "$($ports -join ', ') are free" }

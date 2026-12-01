@@ -430,6 +430,7 @@ type OracleRegistrySnapshot struct {
 }
 
 type OracleRequest struct {
+	PredicateVersion        int               `json:"predicateVersion,omitempty" metadata:",optional"`
 	EvidenceRound           int               `json:"evidenceRound,omitempty" metadata:",optional"`
 	EvidenceParentID        string            `json:"evidenceParentId,omitempty" metadata:",optional"`
 	EvidenceDeadline        string            `json:"evidenceDeadline,omitempty" metadata:",optional"`

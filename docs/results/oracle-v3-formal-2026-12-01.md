@@ -1,5 +1,7 @@
 # Oracle V3 bounded formal verification
 
+The [Phase 4b formal follow-up](oracle-v3-phase4b-formal-2026-12-01.md) checks the request-pinned public evidence content rules and retains the unversioned signed-licence witness below as historical evidence.
+
 The 1 December 2026 run models the `verify-before-pay-v3` policy for one
 medical claim version and three Oracle subjects. TLC used the local source
 and jar with Fabric stopped. The ledger height comes from the prior

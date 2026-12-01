@@ -58,6 +58,9 @@ func parseOracleV3Vector(encoded string, claim *Claim, request *OracleRequest) (
 	if err := parseOracleV3Canonical(encoded, &vector); err != nil {
 		return nil, err
 	}
+	if request.PredicateVersion != 0 && request.PredicateVersion != oracleV3PredicateVersion {
+		return nil, fmt.Errorf("unsupported Oracle v3 predicate version")
+	}
 	if vector.Schema != "fact-vector-v3" || vector.ClaimID != claim.ID || vector.ClaimVersion != claim.Version ||
 		vector.ManifestHash != request.ManifestHash || vector.PolicyVersion != oracleV3Policy || vector.EvidenceRound != request.EvidenceRound ||
 		(vector.EvidenceRound != 1 && vector.EvidenceRound != 2) || request.ThresholdUnits != medicalE4Threshold ||
@@ -90,15 +93,32 @@ func parseOracleV3Vector(encoded string, claim *Claim, request *OracleRequest) (
 		if !oracleV2Identifier.MatchString(id) || i > 0 && id <= vector.Bundles[i-1].Envelope.RecordID {
 			return nil, fmt.Errorf("noncanonical Oracle v3 proof ordering")
 		}
+		if len(proof.Payload) > 0 {
+			if request.PredicateVersion == 0 {
+				return nil, fmt.Errorf("historical Oracle v3 requests use envelope-only bundles")
+			}
+			if _, err := decodeOracleV3PublicPredicate(proof.Payload); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return &vector, nil
 }
 
-func (c *Contract) deriveOracleV3Decision(ctx contractapi.TransactionContextInterface, claim *Claim, request *OracleRequest, vector *oracleV3Vector) string {
+func (c *Contract) deriveOracleV3Decision(ctx contractapi.TransactionContextInterface, claim *Claim, request *OracleRequest, vector *oracleV3Vector) (string, error) {
 	proofs := map[string]oracleV3VerifiedProof{}
 	for _, bundle := range vector.Bundles {
 		if verified, ok := c.authenticateOracleV3Proof(ctx, claim, request, bundle); ok {
 			proofs[bundle.Envelope.RecordID] = verified
+		}
+	}
+	if request.PredicateVersion == oracleV3PredicateVersion {
+		ok, err := oracleV3PredicatesAgree(ctx, claim, request, vector, proofs)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return oracleV3PredicateMismatch, nil
 		}
 	}
 	validFact := func(name string) (string, bool) {
@@ -112,7 +132,7 @@ func (c *Contract) deriveOracleV3Decision(ctx contractapi.TransactionContextInte
 	}
 	for _, name := range oracleV2RequiredFacts {
 		if _, yes := validFact(name); yes && vector.Facts[name].Integrity != "" {
-			return "INTEGRITY_FAIL"
+			return "INTEGRITY_FAIL", nil
 		}
 	}
 	invoice, _ := validFact("invoiceIssued")
@@ -120,24 +140,24 @@ func (c *Contract) deriveOracleV3Decision(ctx contractapi.TransactionContextInte
 	for _, name := range oracleV2RequiredFacts {
 		id, verified := validFact(name)
 		if !verified || vector.Facts[name].Status != "PASS" {
-			return "PANEL_REVIEW"
+			return "PANEL_REVIEW", nil
 		}
 		switch name {
 		case "receiptConsistent":
 			if !slices.Contains(proofs[id].bundle.Envelope.DerivedFrom, invoice) {
-				return "PANEL_REVIEW"
+				return "PANEL_REVIEW", nil
 			}
 		case "invoiceIssued":
 		default:
 			if !oracleV3Independent(id, invoice, proofs) {
-				return "PANEL_REVIEW"
+				return "PANEL_REVIEW", nil
 			}
 		}
 		required = append(required, id)
 	}
 	if (vector.TariffBand != "BELOW" && vector.TariffBand != "IN") || vector.ReceiptCheck != "MATCH" ||
 		vector.RiskScoreUnits >= request.ThresholdUnits || vector.OODFlag != 0 || vector.ConformalSet == 2 {
-		return "PANEL_REVIEW"
+		return "PANEL_REVIEW", nil
 	}
 	payment, verified := validFact("paymentOccurred")
 	if verified && vector.Facts["paymentOccurred"].Status == "PASS" {
@@ -146,13 +166,13 @@ func (c *Contract) deriveOracleV3Decision(ctx contractapi.TransactionContextInte
 			independent = independent && oracleV3Independent(payment, reference, proofs)
 		}
 		if independent {
-			return "AUTO_APPROVE"
+			return "AUTO_APPROVE", nil
 		}
 	}
 	if request.EvidenceRound == 1 {
-		return "REQUEST_EVIDENCE"
+		return "REQUEST_EVIDENCE", nil
 	}
-	return "PANEL_REVIEW"
+	return "PANEL_REVIEW", nil
 }
 
 func oracleV3Commitment(channel, requestID string, claimVersion int, subject, vectorHash, decision, salt string) (string, error) {
@@ -278,6 +298,14 @@ func (c *Contract) StartMedicalEvidenceRound(ctx contractapi.TransactionContextI
 	item, ok := c.authenticateOracleV3Proof(ctx, claim, request, proof)
 	if !ok || !verifyOracleV3Binding(ctx, "paymentOccurred", claim, item) {
 		return nil, fmt.Errorf("payment proof does not match the anchored claim binding")
+	}
+	if request.PredicateVersion == oracleV3PredicateVersion {
+		predicate, ok := proof.publicPredicate()
+		if !ok || predicate.Kind != "PAYMENT" {
+			return nil, fmt.Errorf("payment proof does not carry its signed public predicate")
+		}
+	} else if len(proof.Payload) > 0 {
+		return nil, fmt.Errorf("historical Oracle v3 requests use envelope-only bundles")
 	}
 	request.ManifestHash, err = oracleV2Digest("oracle-v3:manifest", &manifest)
 	if err != nil {

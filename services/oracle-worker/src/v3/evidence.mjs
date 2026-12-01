@@ -1,4 +1,5 @@
 import { oracleV3Binding, oracleV3Proof, verifyOracleV3Feed } from "../../../integrations/source-adapters/feed-v3.mjs";
+import { publicPredicatePayload } from "../../../integrations/source-adapters/predicate-payload.mjs";
 import { digest } from "../v2/canonical.mjs";
 import { diagnosticPolicy } from "../v2/decision.mjs";
 import { factsFromSources } from "../v2/evidence-policy.mjs";
@@ -102,7 +103,7 @@ function evidenceClosure(id, records) {
   return visit(id, 1) ? [...depths.keys()] : null;
 }
 
-function filterPredicates(binding, { records, issuers }) {
+function filterPredicates(binding, { records, issuers }, includePublicPayloads) {
   const bound = Object.fromEntries(Object.values(factKinds).map(name => [name, oracleV3Binding(name, binding)]));
   const storedHashes = { invoiceIssued: binding.invoicePayloadHash, receiptConsistent: binding.receiptPayloadHash };
   for (const row of records.values()) {
@@ -110,7 +111,8 @@ function filterPredicates(binding, { records, issuers }) {
     const name = Object.hasOwn(factKinds, payload.kind) && factKinds[payload.kind];
     if (!name || !authorizedFor(issuers.get(row.issuerId), name) || row.bindingHash !== bound[name] ||
         (Object.hasOwn(storedHashes, name) ? !storedHashes[name] || row.payloadHash !== storedHashes[name] ||
-          payload.invoiceId !== binding.invoiceId : row.payloadHash !== row.predicateHash) ||
+          payload.invoiceId !== binding.invoiceId : row.payloadHash !== row.predicateHash ||
+          (includePublicPayloads && !publicPredicatePayload(payload))) ||
         !evidenceClosure(row.recordId, records)) {
       // An authenticated ancestor can be from another claim or fact, and its
       // envelope still participates in origin closure.
@@ -136,8 +138,9 @@ function paymentFact(binding, request, facts, { records, issuers }) {
   return { status: independent ? "PASS" : matches ? "INSUFFICIENT" : "CONTRADICTED", evidence: [row.recordId] };
 }
 
-function bundlesFor(facts, records, locations) {
+function bundlesFor(facts, records, locations, includePublicPayloads) {
   const used = new Set();
+  const referenced = new Set();
   for (const [name, fact] of Object.entries(facts)) {
     if (!fact.integrity && fact.status !== "PASS") {
       // Negative predicates need no adjudicating proof. Retain one only
@@ -151,16 +154,19 @@ function bundlesFor(facts, records, locations) {
       continue;
     }
     for (const id of closure) used.add(id);
+    referenced.add(fact.evidence[0]);
   }
   return [...used].sort(compareId).map(id => {
     const { envelope, feedVersion, feedRows, index } = locations.get(id);
-    return { envelope, feedVersion, proof: oracleV3Proof(feedRows, index) };
+    const payload = includePublicPayloads && referenced.has(id) && publicPredicatePayload(records.get(id).payload);
+    return { envelope, feedVersion, proof: oracleV3Proof(feedRows, index), ...(payload && { payload }) };
   });
 }
 
 export async function assessV3Evidence({ request, binding, sources, evaluate, config, log }) {
   const verified = await readPinnedEvidence(request, binding, evaluate, config, log);
-  filterPredicates(binding, verified);
+  const includePublicPayloads = request.predicateVersion === 1;
+  filterPredicates(binding, verified, includePublicPayloads);
   const current = sources.current;
   const claim = { id: binding.claimId, version: binding.claimVersion, hospitalId: binding.hospitalId,
     service: current.treatmentType, serviceDate: current.serviceDate, billMinor: current.amountMinor,
@@ -169,7 +175,7 @@ export async function assessV3Evidence({ request, binding, sources, evaluate, co
   const { facts, tariffBand, receiptCheck } = factsFromSources({ ...verified, claim, manifestHash: request.manifestHash,
     modelAdvice: "REVIEW", policy, privateReceipt: sources.receipt });
   facts.paymentOccurred = paymentFact(binding, request, facts, verified);
-  const bundles = bundlesFor(facts, verified.records, verified.locations);
+  const bundles = bundlesFor(facts, verified.records, verified.locations, includePublicPayloads);
   const tariff = facts.tariffBand.status === "PASS" ? verified.records.get(facts.tariffBand.evidence[0]).payload : undefined;
   return { facts, tariffBand, receiptCheck, bundles, tariff, checkpoints: verified.checkpoints };
 }

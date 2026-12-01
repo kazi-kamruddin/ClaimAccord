@@ -26,3 +26,19 @@ test("R2 submission reports committed validation status without arguments", asyn
   assert.deepEqual(reports.map(({ elapsedMs, ...row }) => row),
     [{ method: "Reveal", code: 11, transactionId: "tx", blockNumber: "235" }]);
 });
+
+test("Oracle submission passes explicit collection member endorsers to the proposal", async () => {
+  let options;
+  const contract = { newProposal: (_method, values) => {
+    options = values;
+    return { endorse: async () => ({ submit: async () => ({
+      getStatus: async () => ({ transactionId: "tx", blockNumber: 236n, code: 0, successful: true }),
+      getResult: () => "accepted",
+    }) }) };
+  } };
+  const endorsingOrganizations = ["OracleMSP", "InsurerMSP"];
+  const result = await submitGuardedOracleTransaction(contract, "RevealOracleResultV2", ["request"], () => {},
+    () => 700 * 1024 * 1024, { endorsingOrganizations });
+  assert.equal(result, "accepted");
+  assert.deepEqual(options, { arguments: ["request"], endorsingOrganizations });
+});

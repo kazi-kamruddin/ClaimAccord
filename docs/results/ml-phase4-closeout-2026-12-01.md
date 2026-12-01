@@ -1,5 +1,7 @@
 # ML Phase 4 verification and measurement
 
+The [Phase 4b addendum](ml-phase4b-closeout-2026-12-01.md) records the versioned public evidence checks, the stronger formal results, and the separate upgrade evidence.
+
 1 December 2026, Asia/Dhaka. Fabric checkout `overhaul` at baseline `e885fa37049610cca17d9041e88a2b47fc9ccdba`. The active target is `insurance-dev-lite-190`, chaincode `1.10.0-ml` at lifecycle sequence 5, LevelDB. The study uses the pinned E4 release `medical-ebm-e4-v1` and v3 verify-before-pay policy.
 
 ## Evidence

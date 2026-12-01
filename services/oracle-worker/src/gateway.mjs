@@ -12,7 +12,8 @@ const fabricGateway = requireFromWeb("@hyperledger/fabric-gateway");
 
 // The local defence profile samples the Windows host around endorsement and
 // submission. Metrics contain transaction identity and status only.
-export async function submitGuardedOracleTransaction(contract, method, args, report, availableMemory = freemem) {
+export async function submitGuardedOracleTransaction(contract, method, args, report, availableMemory = freemem,
+  { endorsingOrganizations } = {}) {
   const started = performance.now();
   const record = fields => report({ method, elapsedMs: Math.round(performance.now() - started), ...fields });
   const guard = () => {
@@ -24,7 +25,7 @@ export async function submitGuardedOracleTransaction(contract, method, args, rep
   let transaction;
   try {
     guard();
-    transaction = await contract.newProposal(method, { arguments: args }).endorse();
+    transaction = await contract.newProposal(method, { arguments: args, ...(endorsingOrganizations && { endorsingOrganizations }) }).endorse();
   } catch (error) {
     if (error.code !== "ORACLE_MEMORY_FLOOR") {
       const details = (error.details ?? []).map(value => value.message).join(" ");

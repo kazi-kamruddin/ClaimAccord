@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -42,6 +43,7 @@ type oracleV3Proof struct {
 	Envelope    oracleV3Envelope    `json:"envelope"`
 	FeedVersion int                 `json:"feedVersion"`
 	Proof       oracleV3MerkleProof `json:"proof"`
+	Payload     json.RawMessage     `json:"payload,omitempty"`
 }
 
 type MedicalV3ClaimBinding struct {
@@ -52,6 +54,7 @@ type MedicalV3ClaimBinding struct {
 	AmountMinor        int64  `json:"amountMinor"`
 	ServiceDate        string `json:"serviceDate"`
 	RequestID          string `json:"requestId"`
+	PredicateVersion   int    `json:"predicateVersion,omitempty" metadata:",optional"`
 	InvoicePayloadHash string `json:"invoicePayloadHash"`
 	ReceiptPayloadHash string `json:"receiptPayloadHash"`
 	BankID             string `json:"bankId"`
@@ -112,6 +115,14 @@ func (c *Contract) ReadMedicalV3ClaimBinding(ctx contractapi.TransactionContextI
 			return nil, fmt.Errorf("claim is not awaiting payment evidence")
 		}
 		binding.BankID, err = c.requireMedicalV3Bank(ctx, claim)
+		if err != nil {
+			return nil, err
+		}
+		request, err := c.ReadOracleRequest(ctx, binding.RequestID)
+		if err != nil {
+			return nil, err
+		}
+		binding.PredicateVersion = request.PredicateVersion
 		return binding, err
 	}
 	if msp == "OracleMSP" {

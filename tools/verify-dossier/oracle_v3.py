@@ -1,6 +1,9 @@
 """Verify the public Oracle v3 dossier transcript and automatic approval proof."""
 
 import json
+import re
+from collections import Counter
+from datetime import date
 
 from oracle_v2 import (
     E4_THRESHOLD, FACTS, HASH, ID, STATES, canonical, digest, instant, matching,
@@ -18,9 +21,54 @@ FACT_KINDS = {
 ENVELOPE = {"recordId", "issuerId", "keyVersion", "originId", "derivedFrom", "effectiveAt",
             "bindingHash", "payloadHash", "predicateHash", "signature"}
 DECISIONS = {"AUTO_APPROVE", "PANEL_REVIEW", "REQUEST_EVIDENCE", "INTEGRITY_FAIL"}
+PREDICATE_MISMATCH = "V3_PREDICATE_MISMATCH"
+PUBLIC_KINDS = {"licenceActiveOnServiceDate": "LICENCE", "serviceAccredited": "ACCREDITATION",
+                "tariffBand": "TARIFF", "paymentOccurred": "PAYMENT"}
+REGULATOR_FIELDS = {"kind", "hospitalId", "validFrom", "validUntil"}
+PUBLIC_FIELDS = {
+    "LICENCE": (REGULATOR_FIELDS | {"status"}, {"service"}),
+    "ACCREDITATION": (REGULATOR_FIELDS | {"service", "status"}, set()),
+    "TARIFF": (REGULATOR_FIELDS | {"service", "bandMinMinor", "bandMaxMinor"}, {"supersedes"}),
+    "PAYMENT": ({"kind", "claimId", "claimVersion", "hospitalId", "invoiceId", "paidMinor",
+                 "paymentDate", "status"}, set()),
+}
+PUBLIC_STATUS = re.compile(r"[A-Z][A-Z0-9_]{0,31}")
+PUBLIC_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def predicate_version(request):
+    version = request.get("predicateVersion", 0)
+    require(type(version) is int and version in (0, 1), "Invalid Oracle v3 predicate version")
+    return version
+
+
+def public_date(value):
+    require(matching(PUBLIC_DATE, value), "Invalid Oracle v3 predicate date")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError("Invalid Oracle v3 predicate date") from error
+
+
+def verify_public_payload(body):
+    require(type(body) is dict and type(body.get("kind")) is str and body["kind"] in PUBLIC_FIELDS,
+            "Invalid Oracle v3 public predicate body")
+    required, optional = PUBLIC_FIELDS[body["kind"]]
+    require(required <= set(body) <= required | optional, "Invalid Oracle v3 public predicate fields")
+    for field, value in body.items():
+        if field in {"validFrom", "validUntil", "paymentDate"}:
+            public_date(value)
+        elif field == "status":
+            require(matching(PUBLIC_STATUS, value), "Invalid Oracle v3 predicate status")
+        elif field in {"bandMinMinor", "bandMaxMinor", "claimVersion", "paidMinor"}:
+            minimum = 0 if field in {"bandMinMinor", "paidMinor"} else 1
+            require(type(value) is int and minimum <= value < 2**53, "Invalid Oracle v3 predicate amount or version")
+        else:
+            require(matching(ID, value), "Invalid Oracle v3 predicate identifier")
 
 
 def parse_vector(encoded, request):
+    version = predicate_version(request)
     require(isinstance(encoded, str) and len(encoded.encode("utf-8")) <= 65536, "Invalid Oracle v3 vector length")
     vector = json.loads(encoded, object_pairs_hook=object_pairs)
     pins = ("claimId", "claimVersion", "manifestHash", "policyVersion", "evidenceRound", "thresholdUnits")
@@ -41,6 +89,12 @@ def parse_vector(encoded, request):
                 len(fact["evidence"]) <= 1 and all(matching(ID, evidence) for evidence in fact["evidence"]),
                 "Invalid Oracle v3 fact")
     require(type(vector["bundles"]) is list and len(vector["bundles"]) <= 16, "Invalid Oracle v3 bundle count")
+    if version == 1:
+        base = {"envelope", "feedVersion", "proof"}
+        for bundle in vector["bundles"]:
+            require(type(bundle) is dict and base <= set(bundle) <= base | {"payload"}, "Invalid Oracle v3 bundle")
+            if "payload" in bundle:
+                verify_public_payload(bundle["payload"])
     return vector
 
 
@@ -64,8 +118,10 @@ def verify_auto_sources(dossier, request, vector):
     keys = {(row["issuerId"], row["keyVersion"]): row for row in dossier.get("oracleSourceIssuers", [])}
     pins = {row["issuerId"]: row for row in request["manifest"]["pins"]}
     envelopes, signatures = {}, []
+    legacy = predicate_version(request) == 0
     for bundle in vector["bundles"]:
-        require(type(bundle) is dict and set(bundle) == {"envelope", "feedVersion", "proof"}, "Invalid Oracle v3 bundle")
+        if legacy:
+            require(type(bundle) is dict and set(bundle) == {"envelope", "feedVersion", "proof"}, "Invalid Oracle v3 bundle")
         envelope = bundle["envelope"]
         require(type(envelope) is dict and set(envelope) == ENVELOPE, "Invalid Oracle v3 envelope")
         record, issuer = envelope["recordId"], envelope["issuerId"]
@@ -131,20 +187,93 @@ def verify_auto_sources(dossier, request, vector):
             require(independent(source, invoice), "Oracle v3 regulator source is not independent")
 
 
+def verify_public_predicates(dossier, request, vector, *, check_current_semantics):
+    claim = dossier["claim"]
+    check_revision = check_current_semantics and request["claimVersion"] == claim["version"]
+    bundles = {}
+    for bundle in vector["bundles"]:
+        envelope = bundle["envelope"]
+        require(type(envelope) is dict and matching(ID, envelope.get("recordId")) and envelope["recordId"] not in bundles,
+                "Invalid Oracle v3 predicate envelope")
+        if "payload" in bundle:
+            commitment = digest("oracle-v3:payload", bundle["payload"])
+            require(commitment == envelope.get("payloadHash") == envelope.get("predicateHash"),
+                    "Oracle v3 public predicate hash differs")
+        bundles[envelope["recordId"]] = bundle
+
+    for name, kind in PUBLIC_KINDS.items():
+        fact = vector["facts"][name]
+        if not fact["evidence"]:
+            require(fact["status"] != "PASS" and not fact.get("integrity"), "Missing Oracle v3 public predicate reference")
+            continue
+        bundle = bundles.get(fact["evidence"][0], {})
+        body = bundle.get("payload")
+        require(body is not None and body["kind"] == kind, "Missing or wrong Oracle v3 public predicate")
+        if check_revision:
+            verify_current_predicate(body, fact["status"], vector["tariffBand"], dossier, request)
+
+
+def verify_current_predicate(body, status, band, dossier, request):
+    claim, kind = dossier["claim"], body["kind"]
+    service_date = public_date(claim.get("incidentDate"))
+    require(body["hospitalId"] == claim.get("hospitalId"), "Oracle v3 predicate Hospital binding differs")
+    if kind == "PAYMENT":
+        require((body["claimId"], body["claimVersion"], body["invoiceId"]) ==
+                (claim["id"], claim["version"], claim.get("hospitalInvoiceId")),
+                "Oracle v3 payment predicate claim binding differs")
+        paid = (body["status"] == "OCCURRED" and body["paidMinor"] == claim.get("amountMinor") and
+                service_date <= public_date(body["paymentDate"]) <= instant(request["requestedAt"]).date())
+        require(status in ({"PASS", "INSUFFICIENT"} if paid else {"CONTRADICTED"}), "Oracle v3 payment predicate differs")
+        return
+
+    require(public_date(body["validFrom"]) <= service_date < public_date(body["validUntil"]),
+            "Oracle v3 regulator predicate service date differs")
+    if kind == "LICENCE":
+        require(status in ({"PASS", "INSUFFICIENT"} if body["status"] == "ACTIVE" else {"CONTRADICTED"}),
+                "Oracle v3 licence predicate differs")
+        return
+
+    revision = dossier.get("revisionProof")
+    require(type(revision) is dict and revision.get("id") == claim.get("episodeId") and
+            revision.get("revision") == claim.get("episodeRevision") and revision.get("serviceDate") == claim["incidentDate"] and
+            revision.get("service") == body["service"], "Oracle v3 predicate does not match the private revision proof")
+    if kind == "ACCREDITATION":
+        require(status in ({"PASS", "INSUFFICIENT"} if body["status"] == "ACCREDITED" else {"CONTRADICTED"}),
+                "Oracle v3 accreditation predicate differs")
+        return
+
+    bill, minimum, maximum = revision.get("billMinor"), body["bandMinMinor"], body["bandMaxMinor"]
+    require(type(bill) is int and bill > 0 and minimum <= maximum and status in {"PASS", "INSUFFICIENT"},
+            "Invalid Oracle v3 tariff predicate amounts or status")
+    if bill < minimum:
+        computed = "BELOW"
+    elif bill <= maximum:
+        computed = "IN"
+    else:
+        computed = "ABOVE" if bill * 100 <= maximum * 115 else "FAR_ABOVE"
+    require(band == computed, "Oracle v3 tariff predicate band differs")
+
+
 def verify_result(dossier, request, result, reveal, commitment):
     require(result.get("protocolVersion") == "v2" and result.get("modelVersion") == request.get("modelVersion") and
             matching(HASH, result.get("workerDiagnosticsHash")), "Invalid Oracle v3 result metadata")
     vector = parse_vector(result.get("factVectorJSON"), request)
     verdict = result.get("decision")
     fact_hash = digest("oracle-v3:vector", vector)
+    code = result.get("verificationCode")
+    mismatch = code == PREDICATE_MISMATCH
     require(verdict in DECISIONS and result.get("resultHash") == fact_hash and
-            result.get("verificationCode") == f"V3:{verdict}:{fact_hash}" and
-            result.get("verified") is (verdict == "AUTO_APPROVE"), "Oracle v3 result digest or decision differs")
-    if verdict == "AUTO_APPROVE":
+            (predicate_version(request) == 1 if mismatch else code == f"V3:{verdict}:{fact_hash}") and
+            result.get("verified") is (verdict == "AUTO_APPROVE" and not mismatch), "Oracle v3 result digest or decision differs")
+    if predicate_version(request) == 1 and not mismatch:
+        winning_approval = verdict == request.get("decision") == "AUTO_APPROVE" and request.get("status") == "CONSENSUS" and (
+            request.get("factVectorHash") == fact_hash)
+        verify_public_predicates(dossier, request, vector, check_current_semantics=winning_approval)
+    if verdict == "AUTO_APPROVE" and not mismatch:
         require(vector["riskScoreUnits"] < E4_THRESHOLD and vector["oodFlag"] == 0 and vector["conformalSet"] != 2 and
                 vector["tariffBand"] in {"BELOW", "IN"} and vector["receiptCheck"] == "MATCH", "Oracle v3 risk bar failed")
         verify_auto_sources(dossier, request, vector)
-    if verdict == "REQUEST_EVIDENCE":
+    if verdict == "REQUEST_EVIDENCE" and not mismatch:
         require(request["evidenceRound"] == 1, "Oracle v3 evidence requested again after round one")
     require(reveal and reveal.get("requestId") == request["id"] and reveal.get("oracleId") == result["oracleId"] and
             matching(HASH, reveal.get("salt")), "Missing or invalid Oracle v3 reveal")
@@ -158,6 +287,19 @@ def verify_finalization(request, observed, submitted):
             len({row["commitmentHash"] for row in submitted.values()}) == len(submitted),
             "Invalid Oracle v3 roster or duplicate commitment")
     code = request.get("finalizationCode", "")
+    version = predicate_version(request)
+    if code == PREDICATE_MISMATCH:
+        vector = parse_vector(request.get("factVectorJSON"), request)
+        result_hash = digest("oracle-v3:vector", vector)
+        require(version == 1 and request.get("decision") == "PANEL_REVIEW" and request.get("status") == "FAILED" and
+                request.get("verifiedResult") is False and request.get("resultHash") == request.get("factVectorHash") == result_hash,
+                "Oracle v3 predicate mismatch finalization differs from its vector")
+        exact = [row for row in observed.values() if row.get("decision") in DECISIONS and
+                 row.get("factVectorJSON") == request["factVectorJSON"] and row.get("resultHash") == result_hash]
+        agreeing = Counter(row["decision"] for row in exact)
+        require(any(agreeing[row["decision"]] >= 2 and row.get("verificationCode") == code and row.get("verified") is False
+                    for row in exact), "Oracle v3 finalization needs an exact two-subject quorum")
+        return
     if not code.startswith("V3:"):
         require(request.get("status") != "CONSENSUS" and not request.get("decision") and
                 code in {"", "CONFLICT", "TIMEOUT", "MODEL_HELD"}, "Invalid Oracle v3 finalization")
@@ -170,5 +312,6 @@ def verify_finalization(request, observed, submitted):
             request.get("resultHash") == request.get("factVectorHash") == result_hash and
             request.get("status") == ("CONSENSUS" if consensus else "FAILED"),
             "Oracle v3 finalization differs from its vector")
-    require(sum(row["factVectorJSON"] == request["factVectorJSON"] and row["decision"] == verdict
-                for row in observed.values()) >= 2, "Oracle v3 finalization needs an exact two-subject quorum")
+    exact = [row for row in observed.values() if row["factVectorJSON"] == request["factVectorJSON"] and row["decision"] == verdict]
+    require(len(exact) >= 2 and (version == 0 or any(row.get("verificationCode") == code for row in exact)),
+            "Oracle v3 finalization needs an exact two-subject quorum")

@@ -20,14 +20,30 @@ type medicalV3Fixture struct {
 	Issuers        map[string]SourceIssuer `json:"issuers"`
 	Anchors        map[string]SourceFeed   `json:"anchors"`
 	Bundles        []oracleV3Proof         `json:"bundles"`
+	Feeds          map[string]struct {
+		Records []struct {
+			Envelope oracleV3Envelope `json:"envelope"`
+			Payload  json.RawMessage  `json:"payload"`
+		} `json:"records"`
+	} `json:"feeds"`
+}
+
+func readMedicalV3Fixture(t testing.TB) medicalV3Fixture {
+	t.Helper()
+	payload, err := os.ReadFile("testdata/oracle-v3-portable.json")
+	var fixture medicalV3Fixture
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(payload, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	return fixture
 }
 
 func startMedicalV3Test(t *testing.T) (*Contract, *testContext, *Claim, *OracleRequest, *oracleV3Vector) {
 	t.Helper()
-	payload, err := os.ReadFile("testdata/oracle-v3-portable.json")
-	requireNoError(t, err)
-	var fixture medicalV3Fixture
-	requireNoError(t, json.Unmarshal(payload, &fixture))
+	fixture := readMedicalV3Fixture(t)
 	c, ctx := medicalTestContext()
 	ctx.stub.channelID = medicalSequenceFiveScratchChannel
 	at, err := time.Parse(time.RFC3339Nano, fixture.RequestedAt)
@@ -84,7 +100,7 @@ func TestMedicalV3NodeProofsAndPolicy(t *testing.T) {
 	requireNoError(t, err)
 	parsed, err := parseOracleV3Vector(encoded, claim, request)
 	requireNoError(t, err)
-	if got := c.deriveOracleV3Decision(ctx, claim, request, parsed); got != "AUTO_APPROVE" {
+	if got, err := c.deriveOracleV3Decision(ctx, claim, request, parsed); err != nil || got != "AUTO_APPROVE" {
 		t.Fatalf("verified independent sources should permit automatic approval, got %s", got)
 	}
 	for _, tc := range []struct {
@@ -112,20 +128,20 @@ func TestMedicalV3NodeProofsAndPolicy(t *testing.T) {
 			var current oracleV3Vector
 			requireNoError(t, json.Unmarshal([]byte(encoded), &current))
 			tc.edit(&current)
-			if got := c.deriveOracleV3Decision(ctx, claim, request, &current); got != "PANEL_REVIEW" {
+			if got, err := c.deriveOracleV3Decision(ctx, claim, request, &current); err != nil || got != "PANEL_REVIEW" {
 				t.Fatalf("expected panel review, got %s", got)
 			}
 		})
 	}
 	changed := *claim
 	changed.AmountMinor++
-	if got := c.deriveOracleV3Decision(ctx, &changed, request, parsed); got != "PANEL_REVIEW" {
+	if got, err := c.deriveOracleV3Decision(ctx, &changed, request, parsed); err != nil || got != "PANEL_REVIEW" {
 		t.Fatalf("different amount reached %s", got)
 	}
 	key, err := privateStateKey(ctx, "medicalOCRSummary", medicalRevisionKey(claim.ID, claim.Version))
 	requireNoError(t, err)
 	requireNoError(t, ctx.stub.PutPrivateData(oracleProofCollection, key, []byte("{}")))
-	if got := c.deriveOracleV3Decision(ctx, claim, request, parsed); got != "PANEL_REVIEW" {
+	if got, err := c.deriveOracleV3Decision(ctx, claim, request, parsed); err != nil || got != "PANEL_REVIEW" {
 		t.Fatalf("changed private receipt reached %s", got)
 	}
 }
@@ -135,7 +151,7 @@ func TestMedicalV3OneEvidenceRoundBankScopeAndTimeout(t *testing.T) {
 	request.Manifest.Pins = request.Manifest.Pins[:3]
 	request.EvidenceRound, request.EvidenceWindowSeconds = 1, 600
 	vector.EvidenceRound = 1
-	if got := c.deriveOracleV3Decision(ctx, claim, request, vector); got != "REQUEST_EVIDENCE" {
+	if got, err := c.deriveOracleV3Decision(ctx, claim, request, vector); err != nil || got != "REQUEST_EVIDENCE" {
 		t.Fatalf("expected first-round payment request, got %s", got)
 	}
 	requireNoError(t, putState(ctx, "claim", claim.ID, claim))
@@ -195,7 +211,7 @@ func TestMedicalV3SourceAuthorityAndIndependence(t *testing.T) {
 			requireNoError(t, err)
 			tc.edit(issuer)
 			requireNoError(t, overwriteAsset(ctx, "sourceIssuer", sourceKey("S-D", 1), issuer))
-			if got := c.deriveOracleV3Decision(ctx, claim, request, vector); got != "PANEL_REVIEW" {
+			if got, err := c.deriveOracleV3Decision(ctx, claim, request, vector); err != nil || got != "PANEL_REVIEW" {
 				t.Fatalf("ineligible payment evidence reached %s", got)
 			}
 		})
@@ -218,7 +234,7 @@ func TestMedicalV3SourceAuthorityAndIndependence(t *testing.T) {
 	key, err := stateKey(ctx, "sourceIssuer", sourceKey("S-D", 1))
 	requireNoError(t, err)
 	delete(ctx.stub.state, key)
-	if got := c.deriveOracleV3Decision(ctx, claim, request, vector); got != "PANEL_REVIEW" {
+	if got, err := c.deriveOracleV3Decision(ctx, claim, request, vector); err != nil || got != "PANEL_REVIEW" {
 		t.Fatalf("unregistered payment reached %s", got)
 	}
 }

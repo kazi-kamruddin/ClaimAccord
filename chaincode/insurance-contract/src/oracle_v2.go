@@ -117,6 +117,7 @@ func (c *Contract) RequestOracleVerificationV2(ctx contractapi.TransactionContex
 			return nil, err
 		}
 		request.PolicyVersion, request.EvidenceRound, request.ThresholdUnits = oracleV3Policy, 1, medicalE4Threshold
+		request.PredicateVersion = oracleV3PredicateVersion
 		request.EvidenceWindowSeconds = policy.EvidenceWindowSeconds
 	}
 	if release.ModelVersion == medicalModelE3 || release.ModelVersion == medicalModelE4 {
@@ -257,13 +258,19 @@ func (c *Contract) RevealOracleResultV2(ctx contractapi.TransactionContextInterf
 		return nil, fmt.Errorf("invalid worker diagnostics hash")
 	}
 	var hash, expected string
+	contentMismatch := false
 	codeVersion := "V2"
 	if request.PolicyVersion == oracleV3Policy {
 		vector, err := parseOracleV3Vector(encoded, claim, request)
 		if err != nil {
 			return nil, err
 		}
-		if decision != c.deriveOracleV3Decision(ctx, claim, request, vector) {
+		derived, err := c.deriveOracleV3Decision(ctx, claim, request, vector)
+		if err != nil {
+			return nil, err
+		}
+		contentMismatch = derived == oracleV3PredicateMismatch
+		if !contentMismatch && decision != derived {
 			return nil, fmt.Errorf("Oracle v3 decision does not match verified evidence")
 		}
 		codeVersion = "V3"
@@ -294,16 +301,20 @@ func (c *Contract) RevealOracleResultV2(ctx contractapi.TransactionContextInterf
 	if err != nil || commitment.CommitmentHash != expected || commitment.OracleIdentity != identity {
 		return nil, fmt.Errorf("Oracle v2 reveal does not match the subject's commitment")
 	}
-	verified := decision == "AUTO_APPROVE"
+	verified := decision == "AUTO_APPROVE" && !contentMismatch
 	if verified {
 		if _, err := currentMedicalHead(ctx, claim); err != nil {
 			return nil, err
 		}
 	}
+	code := codeVersion + ":" + decision + ":" + hash
+	if contentMismatch {
+		code = oracleV3PredicateMismatch
+	}
 	result := &OracleResult{
 		AssetType: "oracleResult", SchemaVersion: SchemaVersion, ID: oracleSubmissionID(requestID, subject),
 		RequestID: requestID, ClaimID: claim.ID, ClaimVersion: claim.Version, OracleID: subject, OracleIdentity: identity,
-		ModelVersion: request.ModelVersion, Verified: verified, VerificationCode: codeVersion + ":" + decision + ":" + hash, ResultHash: hash,
+		ModelVersion: request.ModelVersion, Verified: verified, VerificationCode: code, ResultHash: hash,
 		ProtocolVersion: "v2", WorkerDiagnosticsHash: diagnosticsHash, FactVectorJSON: encoded, Decision: decision, CreatedAt: now.Format(time.RFC3339Nano),
 	}
 	if err := putState(ctx, "oracleResult", result.ID, result); err != nil {
@@ -347,7 +358,12 @@ func (c *Contract) RevealOracleResultV2(ctx contractapi.TransactionContextInterf
 	}
 	if matching >= request.RequiredConfirmations {
 		request.FactVectorHash, request.Decision, request.FactVectorJSON = hash, decision, encoded
-		if request.PolicyVersion == oracleV3Policy && decision == "REQUEST_EVIDENCE" {
+		if contentMismatch {
+			// Keep the original exact openings for audit. The request records
+			// the chaincode's effective routing decision after the quorum.
+			request.Decision = "PANEL_REVIEW"
+		}
+		if request.PolicyVersion == oracleV3Policy && request.Decision == "REQUEST_EVIDENCE" {
 			err = c.openMedicalEvidenceRound(ctx, claim, request, hash, result.VerificationCode, result.CreatedAt)
 		} else {
 			err = c.finalizeOracleRequest(ctx, request, claim, verified, hash, result.VerificationCode, result.CreatedAt)

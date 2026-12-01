@@ -9,7 +9,8 @@ package_id="${3:-}"
 sequence="${4:-}"
 version="${5:-}"
 if [[ -n "$package_id" ]]; then
-  [[ "$channel" = insurance-dev-lite-190 && "$chaincode" = insurance-contract && "$sequence" =~ ^[0-9]+$ ]]
+  [[ ( "$channel" = insurance-dev-lite-190 || "$channel" = insurance-scratch-seq5 ) &&
+     "$chaincode" = insurance-contract && "$sequence" =~ ^[0-9]+$ ]]
 fi
 export PATH="$root/network/.fabric/fabric-samples/bin:$PATH"
 export FABRIC_CFG_PATH="$root/network/.fabric/fabric-samples/config" CORE_PEER_TLS_ENABLED=true

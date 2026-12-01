@@ -3,6 +3,7 @@ import { freemem } from "node:os";
 import { canonical } from "../../oracle-worker/src/v2/canonical.mjs";
 import { oracleV3Anchor, oracleV3Binding, oracleV3PayloadHash, oracleV3Proof, createOracleV3Feed, signOracleV3Record } from "./feed-v3.mjs";
 import { invoiceRecord, receiptRecord, feedMatchesAnchor } from "./medical-publisher.mjs";
+import { publicPredicatePayload } from "./predicate-payload.mjs";
 
 const claimIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
 const regulatorFacts = { LICENCE: "licenceActiveOnServiceDate", ACCREDITATION: "serviceAccredited", TARIFF: "tariffBand" };
@@ -124,6 +125,7 @@ export function createOracleV3PaymentPublisher({ store, keys, bank, now = () => 
     const binding = await bank.binding(claimId, claimVersion);
     checkClaim(input, binding);
     if (typeof bankId !== "string" || !bankId || binding.bankId !== bankId) throw sourceError("BANK_SCOPE_MISMATCH");
+    if (binding.predicateVersion !== undefined && binding.predicateVersion !== 1) throw sourceError("PREDICATE_VERSION_UNSUPPORTED");
     const issuer = await bank.issuer("S-D");
     if (issuer.issuerId !== "S-D") throw sourceError("PAYMENT_ISSUER_UNAVAILABLE");
     const recordId = "payment-" + createHash("sha256").update(claimId + ":" + claimVersion).digest("hex");
@@ -132,10 +134,13 @@ export function createOracleV3PaymentPublisher({ store, keys, bank, now = () => 
     const effectiveAt = existing?.envelope.effectiveAt ?? now().toISOString();
     const payload = { kind: "PAYMENT", claimId, claimVersion, hospitalId: binding.hospitalId, invoiceId: binding.invoiceId,
       paidMinor: binding.amountMinor, status: "OCCURRED", paymentDate: effectiveAt.slice(0, 10) };
+    if (binding.predicateVersion === 1 && !publicPredicatePayload(payload)) throw sourceError("INVALID_PAYMENT_PAYLOAD");
     const record = signedRecord(keys, issuer, { recordId, originId: recordId, derivedFrom: [], effectiveAt, payload }, "paymentOccurred", binding);
     const feed = await publishRecord({ store, keys, actor: bank, issuer, record, now });
     const index = feed.records.findIndex(row => row.envelope.recordId === recordId);
-    const proof = { envelope: feed.records[index].envelope, feedVersion: feed.feedVersion, proof: oracleV3Proof(feed.records, index) };
+    const { envelope } = feed.records[index];
+    const proof = { envelope, feedVersion: feed.feedVersion, proof: oracleV3Proof(feed.records, index),
+      ...(binding.predicateVersion === 1 && { payload }) };
     const request = await bank.start(claimId, claimVersion, proof);
     if (request.id !== binding.requestId) throw sourceError("EVIDENCE_ROUND_MISMATCH");
     return { claimVersion, requestId: request.id };

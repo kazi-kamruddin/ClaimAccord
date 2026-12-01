@@ -6,7 +6,8 @@
 param(
     [switch]$TwoOracles, [switch]$CouchDB, [switch]$Collections,
     [switch]$Email, [switch]$Onboarding, [switch]$Production, [switch]$ReadOnly, [switch]$Stop,
-    [switch]$R2Demo, [ValidateRange(1,3)][int]$Worker
+    [switch]$R2Demo, [ValidateRange(1,3)][int]$Worker,
+    [string]$ProfilePath = (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json')
 )
 $ErrorActionPreference = 'Stop'
 if ($Onboarding -and $CouchDB) { throw '-Onboarding requires the LevelDB dev-lite profile.' }
@@ -16,7 +17,8 @@ if ($R2Demo -and ($CouchDB -or $TwoOracles -or $Email -or $Onboarding -or (-not 
 }
 if ($Worker -and -not $R2Demo) { throw '-Worker requires -R2Demo.' }
 $root = Split-Path -Parent $PSScriptRoot
-$definition = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json') | ConvertFrom-Json
+$definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
+$paymentPublisher = $definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml'
 if ($definition.repoRoot) { $root = $definition.repoRoot }
 $profile = if ($CouchDB) { 'dev-lite-couchdb' } else { 'dev-lite' }
 $state = Join-Path $root "data/$profile"
@@ -101,7 +103,7 @@ $secretNames = 'AUTH_SECRET','OTP_SECRET','ORACLE_REGISTRY_API_TOKEN','EVENT_WOR
 if ($Onboarding -or $R2Demo) { $secretNames += 'CUSTOMER_WALLET_KEY','CUSTOMER_PII_KEY' }
 if ($R2Demo) {
     $secretNames = @($secretNames | Where-Object { $_ -ne 'EMAIL_GATEWAY_TOKEN' })
-    if ($definition.chaincodeVersion -eq '1.10.0-ml' -and -not $ReadOnly) { $secretNames += 'ORACLE_PAYMENT_PUBLISHER_TOKEN' }
+    if ($paymentPublisher -and -not $ReadOnly) { $secretNames += 'ORACLE_PAYMENT_PUBLISHER_TOKEN' }
 }
 $secret = [ordered]@{}
 if (Test-Path -LiteralPath $secretPath) {
@@ -226,7 +228,7 @@ function Launch([string]$Name, [string]$Directory, [string[]]$Arguments) {
 
 function Start-WebApp {
     try {
-        $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = if ($R2Demo -and $definition.chaincodeVersion -eq '1.10.0-ml' -and -not $ReadOnly) { $secret.ORACLE_PAYMENT_PUBLISHER_TOKEN } else { $null }
+        $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = if ($R2Demo -and $paymentPublisher -and -not $ReadOnly) { $secret.ORACLE_PAYMENT_PUBLISHER_TOKEN } else { $null }
         Launch 'web' $web $webArguments
     } finally {
         $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = $null

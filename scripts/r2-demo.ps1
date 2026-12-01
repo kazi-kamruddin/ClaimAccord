@@ -4,11 +4,13 @@ param(
     [ValidateRange(1,3)][int]$Worker,
     [switch]$Onboarding,
     [switch]$Collections,
-    [switch]$ReadOnly
+    [switch]$ReadOnly,
+    [string]$ProfilePath = (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json')
 )
 
 $ErrorActionPreference = 'Stop'
-$definition = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json') | ConvertFrom-Json
+$ProfilePath = (Resolve-Path -LiteralPath $ProfilePath).Path
+$definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
 $root = if ($definition.repoRoot) { $definition.repoRoot } else { Split-Path -Parent $PSScriptRoot }
 $state = Join-Path $root 'data/dev-lite'
 $logs = Join-Path $state 'logs/r2-demo'
@@ -22,7 +24,7 @@ $knownServices = $requiredServices + @('ca-insurer')
 $directPorts = $definition.r2Demo.directAdapterPorts
 $mirrorPorts = $definition.r2Demo.mirrorAdapterPorts
 $businessFloor = $definition.r2Demo.writeMemoryFloorMb
-$phase3Runtime = $definition.chaincodeVersion -eq '1.10.0-ml'
+$v3Runtime = $definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml'
 $paymentPort = 3414
 
 if (($Action -in @('StopWorker','RestartWorker')) -ne [bool]$Worker) { throw 'Specify -Worker only with StopWorker or RestartWorker.' }
@@ -47,6 +49,13 @@ function Get-AvailableMemory {
 
 function Write-RunReceipt($Record) {
     $Record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $runPath -Encoding Ascii
+}
+
+function Assert-RunProfile($Record) {
+    if ($Record.PackageId -and ($Record.ChaincodeVersion -cne $definition.chaincodeVersion -or
+        -not $Record.PackageId.EndsWith(":$($definition.r2CandidateRuntime.packageSha256)", [StringComparison]::Ordinal))) {
+        throw 'Select the profile for the recorded R2 runtime.'
+    }
 }
 
 function Start-OwnedContainer([string]$Service, $Record) {
@@ -125,7 +134,7 @@ function Start-Adapter([ValidateSet('publisher','mirror','bank')][string]$Name, 
         $healthPath = '/v3/health'
     } else {
         $arguments += @('--port-his',"$($ports[0])",'--port-regulator',"$($ports[1])",'--port-receipt',"$($ports[2])")
-        if ($phase3Runtime) { $arguments += '--v3' }
+        if ($v3Runtime) { $arguments += '--v3' }
     }
     $saved = @{}
     try {
@@ -164,7 +173,7 @@ function Read-TimingProfile {
 function Stop-Run($Record) {
     $failed = $false
     if ($Record.AppStarted) {
-        try { & $appScript -R2Demo -Stop } catch { $failed = $true; Write-Warning 'Could not stop every tracked web or Oracle process.' }
+        try { & $appScript -R2Demo -Stop -ProfilePath $ProfilePath } catch { $failed = $true; Write-Warning 'Could not stop every tracked web or Oracle process.' }
     }
     foreach ($item in $Record.Adapters) {
         if ($item.Id -notmatch '^\d+$' -or $item.Started -notmatch '^\d+$') { $failed = $true; continue }
@@ -188,10 +197,12 @@ function Stop-Run($Record) {
 }
 
 function Show-Status {
+    $run = if (Test-Path -LiteralPath $runPath) { Get-Content -Raw -LiteralPath $runPath | ConvertFrom-Json }
+    Assert-RunProfile $run
     $containers = Get-Containers
     $running = @($knownServices | Where-Object { $containers[$_] -and $containers[$_].State -eq 'running' })
     $ports = @($definition.webPort,3311,3312,3313) + @($directPorts) + @($mirrorPorts)
-    if ($phase3Runtime) { $ports += $paymentPort }
+    if ($v3Runtime) { $ports += $paymentPort }
     $listening = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
     $web = if ($definition.webPort -in $listening) { Get-HttpHealth "http://127.0.0.1:$($definition.webPort)/api/fabric/health" }
     $workers = @(1..3 | Where-Object {
@@ -200,12 +211,11 @@ function Show-Status {
         $health.status -in @('ONLINE','PROCESSING') -and $health.oracleId -eq "oracle$_"
     } | ForEach-Object { "oracle$_" })
     $adapters = @((@($directPorts) + @($mirrorPorts)) | Where-Object { $_ -in $listening -and (Get-HttpHealth "http://127.0.0.1:$_/health").status -eq 'ONLINE' })
-    if ($phase3Runtime -and $paymentPort -in $listening -and
+    if ($v3Runtime -and $paymentPort -in $listening -and
         (Get-HttpHealth "http://127.0.0.1:$paymentPort/v3/health").status -eq 'ONLINE') { $adapters += $paymentPort }
     $timing = if ('insurance-chaincode' -in $running -and 'peer-insurer' -in $running) { Read-TimingProfile }
     $available = Get-AvailableMemory
-    $run = if (Test-Path -LiteralPath $runPath) { Get-Content -Raw -LiteralPath $runPath | ConvertFrom-Json }
-    $expectedAdapters = if ($phase3Runtime -and -not $run.ReadOnly) { 7 } else { 6 }
+    $expectedAdapters = if ($v3Runtime -and -not $run.ReadOnly) { 7 } else { 6 }
     $missing = @($requiredServices | Where-Object { $_ -notin $running })
     $healthy = -not $missing.Count -and $web.channel -eq $definition.channel -and $web.schemaVersion -eq $definition.schemaVersion -and
         $workers.Count -eq 3 -and $adapters.Count -eq $expectedAdapters -and $timing -and $run
@@ -235,8 +245,9 @@ try {
         $record = Get-Content -Raw -LiteralPath $runPath | ConvertFrom-Json
         if ($Action -eq 'Stop') { Stop-Run $record; Write-Output 'Stopped the tracked R2 demo.'; return }
         if (-not $record.AppStarted) { throw 'The R2 application did not reach its startup stage.' }
-        & $appScript -R2Demo -Stop -Worker $Worker
-        if ($Action -eq 'RestartWorker') { & $appScript -R2Demo -Production -Worker $Worker -ReadOnly:([bool]$record.ReadOnly) }
+        Assert-RunProfile $record
+        & $appScript -R2Demo -Stop -Worker $Worker -ProfilePath $ProfilePath
+        if ($Action -eq 'RestartWorker') { & $appScript -R2Demo -Production -Worker $Worker -ProfilePath $ProfilePath -ReadOnly:([bool]$record.ReadOnly) }
         return
     }
 
@@ -244,7 +255,7 @@ try {
     if (@(Get-ChildItem -LiteralPath (Join-Path $logs 'apps') -Filter '*.pid.json' -File -ErrorAction SilentlyContinue).Count) {
         throw 'Application PID receipts exist without an R2 demo run receipt.'
     }
-    $runtimeJson = & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs')
+    $runtimeJson = & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs') --profile $ProfilePath
     if ($LASTEXITCODE) { throw 'The active R2 profile or package did not pass its identity check.' }
     $runtime = $runtimeJson | ConvertFrom-Json
     if (-not (Test-Path -LiteralPath (Join-Path $root 'apps/web/.next/standalone/server.js') -PathType Leaf)) {
@@ -258,17 +269,18 @@ try {
         throw 'A required dev-lite service is already running outside this R2 demo.'
     }
     $ports = @($definition.webPort,3311,3312,3313) + @($directPorts) + @($mirrorPorts)
-    if ($phase3Runtime) { $ports += $paymentPort }
+    if ($v3Runtime) { $ports += $paymentPort }
     if (@(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue).Count) { throw 'An R2 application or adapter port is occupied.' }
     $secrets = Get-Content -Raw -LiteralPath (Join-Path $state 'app-secrets.json') | ConvertFrom-Json
     foreach ($name in 'ORACLE_ADAPTER_TOKEN_ORACLE1','ORACLE_ADAPTER_TOKEN_ORACLE2','ORACLE_ADAPTER_TOKEN_ORACLE3','ORACLE_REGISTRY_API_TOKEN') {
         if (-not $secrets.$name) { throw "The retained adapter setting $name is missing." }
     }
-    if ($phase3Runtime -and -not $ReadOnly -and -not $secrets.ORACLE_PAYMENT_PUBLISHER_TOKEN) {
-        throw 'The sequence-5 Bank publication credential is missing.'
+    if ($v3Runtime -and -not $ReadOnly -and -not $secrets.ORACLE_PAYMENT_PUBLISHER_TOKEN) {
+        throw 'The Oracle v3 Bank publication credential is missing.'
     }
     if ((Get-AvailableMemory) -lt $businessFloor) { throw "Full R2 startup requires $businessFloor MB available." }
-    $record = [pscustomobject]@{ Containers = @(); Adapters = @(); AppStarted = $false; ReadOnly = [bool]$ReadOnly }
+    $record = [pscustomobject]@{ Containers = @(); Adapters = @(); AppStarted = $false; ReadOnly = [bool]$ReadOnly;
+        PackageId = $runtime.packageId; ChaincodeVersion = $definition.chaincodeVersion }
     Write-RunReceipt $record
     try {
         foreach ($service in $baseServices) { Start-OwnedContainer $service $record }
@@ -298,10 +310,10 @@ try {
         if ($Onboarding) { Start-OwnedContainer 'ca-insurer' $record }
         Start-Adapter 'publisher' $record $secrets
         Start-Adapter 'mirror' $record $secrets
-        if ($phase3Runtime -and -not $ReadOnly) { Start-Adapter 'bank' $record $secrets }
+        if ($v3Runtime -and -not $ReadOnly) { Start-Adapter 'bank' $record $secrets }
         $record.AppStarted = $true
         Write-RunReceipt $record
-        & $appScript -R2Demo -Production -Collections:$Collections -ReadOnly:$ReadOnly
+        & $appScript -R2Demo -Production -Collections:$Collections -ReadOnly:$ReadOnly -ProfilePath $ProfilePath
         Show-Status
     } catch {
         $startupError = $_

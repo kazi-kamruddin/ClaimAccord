@@ -28,3 +28,4 @@ These entries describe the ML follow-up on the retained LevelDB demonstration le
 | Fresh LevelDB protocol and transaction timings | [Latency report](ml-phase4-latency-2026-12-01.md) |
 | Claims and limitations for thesis writing | [Results register](../ml-v2/RESULTS_REGISTER.md) |
 | Generator reproduction inputs and release candidate verification | [Manifest](../../benchmarks/ml-v2/generator/reproducibility-manifest.json), [Release checklist](../../benchmarks/ml-v2/generator/RELEASE_CHECKLIST.md) |
+| Phase 4b versioned evidence content and deployment | [Close-out](ml-phase4b-closeout-2026-12-01.md), [TLC follow-up](oracle-v3-phase4b-formal-2026-12-01.md), [TLC JSON](oracle-v3-phase4b-formal-2026-12-01.json) |

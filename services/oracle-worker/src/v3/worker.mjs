@@ -11,6 +11,10 @@ import { e4Policy, e4ThresholdUnits, evaluatorE4Hash, evaluatorE4Version, inferE
 const retrievalPaths = { oracle1: "DIRECT", oracle2: "MIRROR", oracle3: "ORACLE_PEER_AND_SIGNED_FEEDS" };
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 
+function checkPredicateVersion(request) {
+  if (request.predicateVersion !== undefined && request.predicateVersion !== 1) fail("V3_PREDICATE_VERSION_UNSUPPORTED");
+}
+
 function sourceProfile(oracle, environment) {
   const token = environment["ORACLE_ADAPTER_TOKEN_" + oracle.toUpperCase()];
   if (!token || token.length < 24) fail("ADAPTER_PROFILE_UNAVAILABLE");
@@ -33,6 +37,7 @@ function sourceProfile(oracle, environment) {
 }
 
 export async function assessE4Request({ request, claim, evaluate, config, oracleId, log, infer = inferE4 }) {
+  checkPredicateVersion(request);
   if (request.modelVersion !== evaluatorE4Version || request.modelHash !== evaluatorE4Hash ||
       request.policyVersion !== e4Policy || request.thresholdUnits !== e4ThresholdUnits ||
       ![1, 2].includes(request.evidenceRound) || !Number.isInteger(request.patientTokenKeyVersion) ||
@@ -85,13 +90,15 @@ export async function processE4Request({ request, claim, config, runtime, evalua
   waitForRevealPhase, saltFor, log, environment = process.env, adapter = sourceProfile }) {
   const oracle = config.oracleId;
   if (!identifier.test(request.id) || !Object.hasOwn(retrievalPaths, oracle)) fail("INVALID_REQUEST_IDENTITY");
+  checkPredicateVersion(request);
   const id = request.id + ":" + oracle;
   const existingCommitment = await evaluateOrNull("ReadOracleCommitment", id);
   const pinned = await pinnedDecision({
     directory: path.join(config.stateRoot, oracle, "decisions-e4"),
     identity: [config.fabric.channelName, config.fabric.chaincodeName, runtime.identityFingerprint, oracle, request.id,
       request.claimId, request.claimVersion, request.manifestHash, request.rosterVersion, request.modelReleaseId,
-      evaluatorE4Hash, request.patientTokenKeyVersion, request.evidenceRound],
+      evaluatorE4Hash, request.patientTokenKeyVersion, request.evidenceRound,
+      ...(request.predicateVersion === 1 ? [request.predicateVersion] : [])],
     key: runtime.privateKey,
     existingCommitment,
     async create() {

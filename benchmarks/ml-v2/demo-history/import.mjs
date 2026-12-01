@@ -74,7 +74,9 @@ async function main(args) {
   assert.equal(manifest.generatorSha256, identity.generatorSha256);
   assert.equal(hashRows(planHistory().proposed), manifest.history.rowsSha256);
   assert.equal(devLiteProfile.channel, "insurance-dev-lite-190");
-  assert.equal(devLiteProfile.expectedSequence, 5);
+  const expectedVersion = new Map([[5, "1.10.0-ml"], [6, "1.11.0-ml"]]).get(devLiteProfile.expectedSequence);
+  assert.ok(expectedVersion && expectedVersion === devLiteProfile.chaincodeVersion,
+    "The history importer requires a retained E4 lifecycle profile");
   const asOf = ledgerDate();
   const { proposed } = planHistory(asOf, { topUp: args.length === 1 });
   const readEpisodes = () => withDevLitePeer("insurer", async ({ contract }) => parse(await contract.evaluateTransaction("ListMedicalEpisodes")));

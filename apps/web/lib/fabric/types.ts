@@ -394,6 +394,7 @@ export type OracleRegistrySnapshot = {
 export type MedicalTimingProfile = "REAL" | "DEMO";
 
 export type OracleRequest = {
+  predicateVersion?: 1;
   timingProfile?: MedicalTimingProfile;
   patientTokenKeyVersion?: number;
   protocolVersion?: "v2";
@@ -431,7 +432,7 @@ export type OracleRequest = {
   status: "PENDING" | "CONSENSUS" | "FAILED";
   verifiedResult: boolean;
   resultHash: string;
-  finalizationCode: "" | "EXACT_CONSENSUS" | "NEGATIVE_RESULT" | "CONFLICT" | "TIMEOUT" | "ESCALATED_TIMEOUT" | "MODEL_HELD";
+  finalizationCode: "" | "EXACT_CONSENSUS" | "NEGATIVE_RESULT" | "CONFLICT" | "TIMEOUT" | "ESCALATED_TIMEOUT" | "MODEL_HELD" | "V3_PREDICATE_MISMATCH";
   commitDeadline: LedgerTimestamp;
   revealDeadline: LedgerTimestamp;
   requestedAt: LedgerTimestamp;

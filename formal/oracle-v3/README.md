@@ -1,13 +1,12 @@
 # Oracle V3 bounded model
 
-`OracleV3.tla` checks one current medical claim version under the sequence-5
-`verify-before-pay-v3` policy and Amendment 1. Three enrolled Oracle subjects
-submit commitments and open them. Two distinct, non-revoked subjects must reveal
-an identical canonical vector and decision. A vector's assertions and the
-chaincode's proof checks are separate. Two workers can commit to the same
-fabricated PASS and proposed `AUTO_APPROVE`. Without valid evidence, a reveal
-of that proposal fails the decision check and contributes no vote. Workers can
-still agree on the same vector and its chain-derived fallback decision.
+`OracleV3.tla` checks one current medical claim version under
+`verify-before-pay-v3` and Amendment 1. Three enrolled Oracle subjects can
+submit commitments and open them. Exact quorum requires two non-revoked
+subjects to reveal identical canonical vectors and proposal decisions. The
+current model also checks public predicate contents for the Phase 4b
+request version. It retains the legacy request behavior for the separate
+compatibility configuration.
 
 ## Run
 
@@ -20,9 +19,10 @@ node formal/oracle-v3/check-model.mjs
 node formal/oracle-v3/check-model.mjs --case IgnorePaymentProof
 ```
 
-The default suite runs Oracle V3, all nine mutants, the semantic licence
-check, Oracle V2 and the three MedicalCertificate configurations in
-sequence. It uses one worker, SerialGC, a 512 MB maximum heap, and
+The default suite runs Oracle V3, the protocol and predicate mutants, the
+versioned predicate checks, the legacy licence witness, Oracle V2 and the
+three MedicalCertificate configurations in sequence. It uses one worker,
+SerialGC, a 512 MB maximum heap, and
 fingerprint polynomial 0. The runner writes logs, TLC work directories, a
 JSON summary and the full counterexample traces to the ignored
 `data/oracle-v3-formal/` directory. Repeat `--case NAME` to select multiple
@@ -33,16 +33,19 @@ and retains the completed results and logs.
 
 ## Source correspondence
 
-| Model behavior | Sequence-5 source |
+| Model behavior | Source |
 | --- | --- |
 | Three assigned subjects, current version and request, active roster and usable release | [Request creation and caller guards](../../chaincode/insurance-contract/src/oracle_v2.go#L97-L182) |
-| At most one commitment per subject and distinct digests per request. The digest covers channel, request, claim version, subject, vector hash, decision and salt. A reveal requires the caller's own opening. | [Commit and reveal checks](../../chaincode/insurance-contract/src/oracle_v2.go#L185-L295), [commitment fields](../../chaincode/insurance-contract/src/oracle_v3.go#L158-L165) |
-| Chaincode checks the submitted decision before recording an opening. Quorum counts exact canonical JSON and decision from non-revoked subjects, and all three differing openings close to conflict. | [Decision check](../../chaincode/insurance-contract/src/oracle_v2.go#L261-L274), [quorum and finalization](../../chaincode/insurance-contract/src/oracle_v2.go#L312-L356) |
-| Five base facts, authenticated integrity failure, tariff and receipt predicates, inclusive risk threshold, OOD, and conformal code 2 for the fraud singleton. Codes 0 and 3 continue to the payment gate. | [Base facts](../../chaincode/insurance-contract/src/oracle_v2_canonical.go#L22), [decision precedence](../../chaincode/insurance-contract/src/oracle_v3.go#L97-L155) |
-| Proof verification checks a pinned anchored root, Merkle inclusion, issuer and Ed25519 signature, the current binding and relevant private-data hash, and complete lineage. Receipt must derive from the invoice. Other base sources must be independent of the invoice, and payment must be independent of every base source. | [Proof authentication and binding](../../chaincode/insurance-contract/src/oracle_v3_evidence.go#L147-L259), [lineage and control domains](../../chaincode/insurance-contract/src/oracle_v3_evidence.go#L262-L295), [fact-specific checks](../../chaincode/insurance-contract/src/oracle_v3.go#L104-L149) |
-| The first request pins Hospital HIS, Regulator and Claimant Receipt. There is no Payment pin, so the first request cannot independently verify a claimed S-D PASS. For an otherwise clear vector it requests payment once. A policy-authorized Bank with a valid anchored proof starts the waiting child, pins the payment feed and changes the child to pending commits. | [First manifest](../../chaincode/insurance-contract/src/oracle_v3.go#L167-L179), [child creation and Bank start](../../chaincode/insurance-contract/src/oracle_v3.go#L201-L297), [Bank authorization](../../chaincode/insurance-contract/src/oracle_v3_evidence.go#L60-L76) |
-| The governed evidence window is 180 seconds for this deployment. The Bank start requires at least four seconds remaining. An authorized deadline closer can finalize a waiting or pending request after expiry. | [Bank deadline](../../chaincode/insurance-contract/src/oracle_v3.go#L257-L288), [timeout](../../chaincode/insurance-contract/src/oracle.go#L824-L880), [recorded policy](../../docs/results/ml-phase3-history-closeout-2026-11-30.md#prior-live-evidence-recorded-on-30-november-2026) |
-| Quorum can first open `REQUEST_EVIDENCE` even if a panel override applies. Correction, supplement, appeal, duplicate review, recorded escalation and held release prevent Oracle-path approval. An override needs an approved panel certificate. | [Evidence branch](../../chaincode/insurance-contract/src/oracle_v2.go#L348-L354), [override routing](../../chaincode/insurance-contract/src/oracle.go#L779-L814), [certificate guard and override inputs](../../chaincode/insurance-contract/src/medical_approval.go#L114-L125) and [predicate](../../chaincode/insurance-contract/src/medical_approval.go#L195-L198) |
+| At most one commitment per subject and distinct digests per request. The digest covers channel, request, claim version, subject, vector hash, decision and salt. A reveal requires the caller's own opening. | [Commit and reveal checks](../../chaincode/insurance-contract/src/oracle_v2.go#L186-L302), [commitment fields](../../chaincode/insurance-contract/src/oracle_v3.go#L178-L185) |
+| Quorum counts exact canonical JSON and proposed decision from non-revoked subjects. A validly encoded predicate mismatch can reach quorum and route to panel, with the original proposal retained on the result and the effective decision recorded on the request. Three differing openings close to conflict. | [Decision check](../../chaincode/insurance-contract/src/oracle_v2.go#L261-L280), [result and quorum](../../chaincode/insurance-contract/src/oracle_v2.go#L304-L372) |
+| New requests pin predicate version 1. A Bank evidence child inherits the parent's pin. | [Versioned request](../../chaincode/insurance-contract/src/oracle_v2.go#L115-L122), [child creation](../../chaincode/insurance-contract/src/oracle_v3.go#L221-L252) |
+| For a referenced public predicate, chaincode checks the authorized envelope, body hash and typed agreement with the asserted fact, including the service and date, exact payment, and tariff recomputed against the pinned episode bill. Malformed public bodies or an error reading the pinned episode abort that reveal. | [Public payload shape](../../chaincode/insurance-contract/src/oracle_v3_predicate.go#L35-L102), [content and references](../../chaincode/insurance-contract/src/oracle_v3_predicate.go#L104-L181), [reveal parsing and derivation](../../chaincode/insurance-contract/src/oracle_v3.go#L90-L122) |
+| Worker reveals and Bank starts include eligible public bodies under predicate version 1. | [Worker bundles](../../services/oracle-worker/src/v3/evidence.mjs#L145-L174), [Bank publisher](../../services/integrations/source-adapters/medical-publisher-v3.mjs#L121-L147) |
+| Five base facts, authenticated integrity failure, tariff and receipt predicates, inclusive risk threshold, OOD, and conformal code 2 for the fraud singleton. Codes 0 and 3 continue to the payment gate. | [Base facts](../../chaincode/insurance-contract/src/oracle_v2_canonical.go#L22), [decision precedence](../../chaincode/insurance-contract/src/oracle_v3.go#L124-L176) |
+| Proof verification checks a pinned anchored root, Merkle inclusion, issuer and Ed25519 signature, the current binding and relevant private-data hash, and complete lineage. Receipt must derive from the invoice. Other base sources must be independent of the invoice, and payment must be independent of every base source. | [Proof authentication and binding](../../chaincode/insurance-contract/src/oracle_v3_evidence.go#L158-L270), [lineage and control domains](../../chaincode/insurance-contract/src/oracle_v3_evidence.go#L273-L307), [fact-specific checks](../../chaincode/insurance-contract/src/oracle_v3.go#L124-L169) |
+| The first request pins Hospital HIS, Regulator and Claimant Receipt. For an otherwise clear vector it requests payment once. An authorized Bank starts the waiting child, pins S-D and changes the child to pending commits. For version 1 this transaction requires a valid signed payment body and defers status and amount checks to adjudication. | [First manifest](../../chaincode/insurance-contract/src/oracle_v3.go#L187-L199), [Bank start](../../chaincode/insurance-contract/src/oracle_v3.go#L255-L322), [Bank authorization](../../chaincode/insurance-contract/src/oracle_v3_evidence.go#L62-L78) |
+| The recorded policy has a 180-second evidence window. The Bank start requires at least four seconds remaining. An authorized deadline closer can finalize a waiting or pending request after expiry. | [Bank deadline](../../chaincode/insurance-contract/src/oracle_v3.go#L277-L283), [timeout](../../chaincode/insurance-contract/src/oracle.go#L824-L880), [recorded policy](../../docs/results/ml-phase3-history-closeout-2026-11-30.md#prior-live-evidence-recorded-on-30-november-2026) |
+| Quorum can first open `REQUEST_EVIDENCE` even if a panel override applies. Correction, supplement, appeal, duplicate review, recorded escalation and held release prevent Oracle-path approval. An override needs an approved panel certificate. | [Evidence branch](../../chaincode/insurance-contract/src/oracle_v2.go#L366-L369), [override routing](../../chaincode/insurance-contract/src/oracle.go#L779-L814), [certificate guard and override inputs](../../chaincode/insurance-contract/src/medical_approval.go#L114-L125) and [predicate](../../chaincode/insurance-contract/src/medical_approval.go#L195-L198) |
 | Full capacity routes to `HELD`. The insurer may later admit the FIFO head in a new UTC window with available capacity. The resumed claim goes to panel review. | [Admission and release](../../chaincode/insurance-contract/src/medical_v3_governance.go#L147-L239) |
 
 The panel override requirement applies to approval and terminal routing. The
@@ -54,15 +57,23 @@ integrity failures and non-passing base facts still take precedence.
 
 ## Signed predicate semantics
 
-The baseline models the on-chain checks of provenance, binding, independence,
-and asserted status. `SemanticLicence.cfg` selects an authentic, hospital-bound
-licence attestation that carries a negative status and a vector that asserts
-PASS. It uses the same transitions without a mutation. The separate
-`AutoApprovalRequiresAttestedBasePass` property requires the signed
-attestation to support the asserted status. The Go proof checker receives
-hashes but has no decoding step that compares the signed licence status
-with the workers' assertion. The [formal result](../../docs/results/oracle-v3-formal-2026-12-01.md)
-records the witness and the retained feed scope.
+The request pins its predicate version, and the Bank child inherits that pin.
+For version 1 each singly referenced public fact needs a body, matching
+signed hashes and contents consistent with its asserted status. The
+model separates those checks. A valid exact quorum can agree on a
+vector that fails one of them. That decision routes the claim to the panel
+path with `V3_PREDICATE_MISMATCH`, while quorum stays tied to the original
+vector and proposal. Malformed bodies and pinned episode read errors
+prevent recording a reveal.
+
+`SemanticLicence.cfg` repeats the licence regression with the versioned
+check. `SemanticPredicates.cfg` adds accreditation, tariff and payment
+checks. It models missing, malformed and hash-mismatched bodies for
+all four facts, as well as the Bank's separate proof check.
+`LegacySemanticLicence.cfg` pins the unversioned behavior, where the
+authenticated licence envelope and workers' asserted status were evaluated
+separately. That configuration retains the historical stronger-invariant
+counterexample. [Phase 4b results](../../docs/results/oracle-v3-phase4b-formal-2026-12-01.md) · [Phase 4 results](../../docs/results/oracle-v3-formal-2026-12-01.md)
 
 ## Bounds and assumptions
 
@@ -73,16 +84,19 @@ records the witness and the retained feed scope.
   failed verification, and independently verified PASS. The profiles also
   exercise all four conformal sets, the inclusive risk boundary, OOD, tariff,
   receipt, overrides, revocation, capacity, copied commits, and exact mismatch.
-  Each profile focuses on one fault or boundary.
+  Each profile focuses on one fault or boundary. Ordinary non-PASS results
+  have empty reference lists in these profiles. The integrity profiles
+  include the signed reference required for an integrity finding.
 - The profile holds fixed representative facts and proof checks within a round.
   Exact agreement has three representative payload identities with the same
   decision to cover matching and mismatched references. The model uses one
   symbolic salt per opening and assumes collision resistance. Ledger identities,
-  source cryptographic primitives, certificate internals, and the contents and
-  correctness of authorized source attestations are abstracted. The payment
-  gate checks the authenticated attestation. Liquidity, endorsement mechanics,
-  workers' model accuracy, and the behavior of a compromised payment issuer are
-  outside the model.
+  serialization and cryptography, certificate internals, and comparison
+  arithmetic for the four public predicates are abstracted. A profile
+  records each comparison as satisfied or failed. The model trusts
+  authorized issuers as the sources of their signed attestations and checks
+  whether the contents support the Oracle proposal. Liquidity, endorsement
+  mechanics, and model accuracy are outside the model.
 - The model checks each current transcript until routing or Bank start. When
   Bank starts the child, the model keeps the evidence request and Bank start
   counts and drops the finished parent's in-memory transcript. The source
@@ -111,3 +125,7 @@ records the witness and the retained feed scope.
 | `CountDecisionOnly` counts unequal vectors sharing a decision | `DecisionBackedByExactQuorum` |
 | `AllowDuplicateDigest` accepts an existing digest from another subject | `CommitmentsUnique` |
 | `IgnoreCommitmentSubject` accepts a reveal with a digest bound to another subject | `CopiedCommitmentCannotContribute` |
+| `IgnoreLicenceContent` drops the licence content check | `AutoApprovalRequiresAttestedLicence` |
+| `IgnoreAccreditationContent` drops the accreditation content check | `AutoApprovalRequiresAttestedAccreditation` |
+| `IgnoreTariffContent` drops the tariff content check | `AutoApprovalRequiresAttestedTariff` |
+| `IgnorePaymentContent` drops the payment content check | `AutoApprovalRequiresAttestedPayment` |

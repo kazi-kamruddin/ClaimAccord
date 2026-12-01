@@ -759,11 +759,14 @@ def verify(dossier, expected_hash=None, readback=None, require_readback=False):
     requests, results = verify_oracle(dossier, claim, strict, missing)
     if e3_referral:
         request = requests.get(claim.get("currentOracleRequestId"))
+        content_referral = (request and request.get("policyVersion") == oracle_v2.V3_POLICY and
+                            request.get("predicateVersion") == 1 and request.get("finalizationCode") == oracle_v3.PREDICATE_MISMATCH)
+        expected_status = "FAILED" if content_referral else "CONSENSUS"
         require(request and request.get("protocolVersion") == "v2" and type(request.get("patientTokenKeyVersion")) is int and
                 request["patientTokenKeyVersion"] > 0 and
-                request.get("claimVersion") == claim["version"] and request.get("status") == "CONSENSUS" and
+                request.get("claimVersion") == claim["version"] and request.get("status") == expected_status and
                 request.get("finalizationCode") == claim.get("oracleOutcome") and
-                request.get("resultHash") == claim.get("oracleResultHash"), "E3 referral differs from its current Oracle decision")
+                request.get("resultHash") == claim.get("oracleResultHash"), "Medical referral differs from its current Oracle decision")
     verify_timing_profile(dossier, claim, certificate, requests)
     decisions = {}
     if strict or "reviewRounds" in dossier or "auditorDecisions" in dossier or status == "REJECTED":
@@ -823,8 +826,10 @@ def verify(dossier, expected_hash=None, readback=None, require_readback=False):
         sections = readback.get("sections")
         require(isinstance(sections, dict), "Peer readback has no sections")
         v2_sections = ("oracleSourceIssuers", "oracleSourceFeeds") if any(row.get("protocolVersion") == "v2" for row in requests.values()) else ()
+        predicate_sections = ("oracleV3SourceFeeds",) if any(row.get("policyVersion") == oracle_v2.V3_POLICY and
+                              row.get("predicateVersion") == 1 for row in requests.values()) else ()
         timing_sections = ("timingProfile",) if "timingProfile" in sections or "timingProfile" in dossier else ()
-        for section in required_sections + v2_sections + timing_sections:
+        for section in required_sections + v2_sections + predicate_sections + timing_sections:
             require(section in sections and section in dossier, f"Missing peer readback section: {section}")
             require(sections[section] == dossier[section], f"Peer readback differs: {section}")
     return {"claimId": claim["id"], "claimVersion": claim["version"], "claimStatus": status,

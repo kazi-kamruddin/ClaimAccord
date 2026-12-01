@@ -6,6 +6,7 @@ import {
   signOracleV3Record, verifyOracleV3Envelope, verifyOracleV3Feed, verifyOracleV3Proof,
 } from "../feed-v3.mjs";
 import { createOracleV3PaymentPublisher } from "../medical-publisher-v3.mjs";
+import { publicPredicatePayload } from "../predicate-payload.mjs";
 import { listenAdapters } from "../server.mjs";
 
 const keys = generateKeyPairSync("ed25519");
@@ -16,6 +17,26 @@ const binding = { claimId: "claim-test", claimVersion: 2, hospitalId: "hospital-
   amountMinor: 15000, serviceDate: "2029-02-04", bankId: "bank-1", requestId: "oracle-2" };
 const payload = { kind: "PAYMENT", claimId: binding.claimId, claimVersion: binding.claimVersion, invoiceId: binding.invoiceId,
   hospitalId: binding.hospitalId, paidMinor: binding.amountMinor, status: "OCCURRED", paymentDate: "2029-02-05" };
+
+test("the public predicate parser accepts only exact public record shapes", () => {
+  const scope = { hospitalId: "hospital-2", validFrom: "2028-02-29", validUntil: "2029-03-01" };
+  const licence = { kind: "LICENCE", ...scope, status: "ACTIVE" };
+  const accreditation = { kind: "ACCREDITATION", ...scope, service: "DIAGNOSTIC", status: "ACCREDITED" };
+  const tariff = { kind: "TARIFF", ...scope, service: "DIAGNOSTIC", bandMinMinor: 0, bandMaxMinor: 15000,
+    supersedes: "earlier-public-tariff" };
+  for (const candidate of [licence, { ...licence, service: "DIAGNOSTIC" }, accreditation, tariff, payload]) {
+    assert.equal(publicPredicatePayload(candidate), candidate);
+    assert.equal(publicPredicatePayload({ ...candidate, extra: "example" }), undefined);
+  }
+  for (const candidate of [
+    { ...licence, validFrom: "2029-02-29" }, { ...licence, kind: ["LICENCE"] },
+    { ...accreditation, status: "unknown rating" },
+    { ...tariff, bandMaxMinor: 0 }, { ...tariff, bandMinMinor: 15001 }, { ...payload, paidMinor: "15000" },
+    { kind: "INVOICE", hospitalId: scope.hospitalId }, { kind: "RECEIPT", hospitalId: scope.hospitalId },
+  ]) {
+    assert.equal(publicPredicatePayload(candidate), undefined);
+  }
+});
 
 function record(id) {
   return signOracleV3Record({ issuerId: "S-D", keyVersion: 1, recordId: id, originId: id, derivedFrom: [],
@@ -59,8 +80,35 @@ test("Bank confirmation requires the Bank issuer and session subject matching th
   const outcome = await publish(binding);
   assert.deepEqual(outcome, { claimVersion: 2, requestId: "oracle-2" });
   assert.equal(started[0].proof.envelope.payload, undefined);
+  assert.equal(Object.hasOwn(started[0].proof, "payload"), false);
   assert.equal(feed.records[0].payload.paidMinor, binding.amountMinor);
   assert.equal(verifyOracleV3Proof(started[0].proof.envelope, started[0].proof.proof, anchors[0].root), true);
+});
+
+test("predicate v1 Bank confirmation uses the exact anchored payment payload", async () => {
+  async function publication(predicateVersion) {
+    let feed, proof;
+    const anchors = [];
+    const bank = {
+      binding: async () => ({ ...binding, ...(predicateVersion !== undefined && { predicateVersion }) }),
+      issuer: async () => issuer,
+      listAnchors: async () => anchors,
+      anchor: async result => { anchors.push(oracleV3Anchor(result)); return anchors.at(-1); },
+      start: async (_id, _version, bundle) => { proof = bundle; return { id: binding.requestId }; },
+    };
+    const publish = createOracleV3PaymentPublisher({ store: {
+      latest: async () => feed,
+      append: async next => { feed = next; },
+    }, keys: { "S-D": keys }, bank, now });
+    assert.deepEqual(await publish(binding), { claimVersion: binding.claimVersion, requestId: binding.requestId });
+    assert.equal(anchors.length, 1);
+    return { feed, proof };
+  }
+  const legacy = await publication();
+  const updated = await publication(1);
+  assert.deepEqual(updated.feed, legacy.feed);
+  assert.deepEqual(updated.proof, { ...legacy.proof, payload });
+  assert.equal(oracleV3PayloadHash(updated.proof.payload), updated.proof.envelope.predicateHash);
 });
 
 test("the Bank transport isolates publication from Oracle retrieval credentials", async () => {
