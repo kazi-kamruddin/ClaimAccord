@@ -246,8 +246,8 @@ async function bankListener({ root, tokens, port }) {
       registry[0].ed25519PublicKey !== encodeKey(keys["S-D"].publicKey)) throw new Error("Provision the dedicated Bank issuer key and registry");
   const store = v3StoreAt(root, { "S-D": keys["S-D"].publicKey });
   const subjects = publisherCredential("ORACLE_PAYMENT_PUBLISHER_TOKEN", [...Object.values(tokens), process.env.ORACLE_REGISTRY_API_TOKEN]);
-  const { withDevLitePeer } = await import("../../../scripts/dev-lite-gateway.mjs");
-  const { payment } = createDevLiteV3Publishers({ store, keys, registry, withDevLitePeer });
+  const { withDevLiteBankPaymentPeer } = await import("../../../scripts/dev-lite-gateway.mjs");
+  const { payment } = createDevLiteV3Publishers({ store, keys, registry, withDevLitePeer: withDevLiteBankPaymentPeer });
   const listener = await listenAdapters({ v3Store: store, receiptKeys: keys, ports: { "S-D": port }, tokens, activeIssuers: ["S-D"],
     paymentPublication: { subjects, publish: payment } });
   console.info(JSON.stringify({ mode: "bank", urls: listener.urls, memory: process.memoryUsage() }));

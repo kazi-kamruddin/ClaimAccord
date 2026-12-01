@@ -71,7 +71,7 @@ Invoke-RestMethod http://127.0.0.1:3312/health
 
 Record claim versions, request IDs and rounds, proof summaries, results, block heights, times and UI evidence. Compare an existing sequence-4 claim and certificate, verify one new payout dossier and compare all five peer heads at the end.
 
-The retained `bankOfficer` certificate lacks the `subjectId` required for independent v3 payment binding to `bank-demo`. The no-payment timeout, panel, corrected appeal and panel settlement were verified with the retained stack. The paid S-D round and automatic approval remain open pending a correctly scoped Bank identity. [Close-out evidence](../results/ml-phase3-history-closeout-2026-11-30.md)
+For this retained stack, the S-D publisher selects the dedicated `bankPaymentOfficer` enrollment under the ignored BankMSP user directory. Its Bank CA certificate carries `role=bankOfficer` and `subjectId=bank-demo`. Keep the original `bankOfficer` enrollment for the ordinary Bank workflows. When rehearsing around midnight in Dhaka, use a service date on or before the current UTC date because the publisher records the payment date in UTC. [Close-out evidence](../results/ml-phase3-history-closeout-2026-11-30.md)
 
 ## Recovery
 

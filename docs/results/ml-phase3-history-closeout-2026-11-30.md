@@ -168,7 +168,7 @@ At 00:44:25 Dhaka, all five peers agreed at height 1254 with head `6b1f1f32ef1f6
 
 The supervisor confirmed `STOPPED`, zero adapter listeners and no web or worker processes. All six retained orderer and peer volumes were present. The browser runs used one demo stack and the original chaincode, model, threshold and policy.
 
-The paid S-D round, automatic approval and two verified-payment repetitions remain open. They require a Bank signing certificate scoped to `bank-demo` under the existing v3 binding rule. For the defence notes, use the exact near-duplicate timeout, the direct tariff panel, and the panel-settled version-2 appeal as the rehearsed paths. Keep the Phase 2 synthetic evaluation separate from these live routing demonstrations.
+At this checkpoint, the paid S-D round, automatic approval and two verified-payment repetitions were blocked by the Bank certificate scope. The continuation below records the new enrollment and the later paid rehearsals. The exact near-duplicate timeout, direct tariff panel, and panel-settled version-2 appeal are separate live routing demonstrations from the Phase 2 synthetic evaluation.
 
 ### Final offline verification, 1 December 2026
 
@@ -183,3 +183,19 @@ The browser and ledger checks finished before the supervisor shut down the stack
 | Web unit tests, 69 files | 239 | 0 |
 
 Worker syntax, web typecheck and web lint passed. The run left `apps/web/next-env.d.ts` clean.
+
+## Paid S-D continuation, 1 December 2026
+
+The retained Bank CA issued a separate `bankPaymentOfficer` certificate with `role=bankOfficer` and `subjectId=bank-demo`. Its public certificate verified against the retained Bank CA. The original Bank registrar, administrator and officer files matched their pre-enrollment fingerprints. The local S-D publisher now selects the dedicated enrollment. Ledger readback confirmed that it signed all three second-round starts and that the original Bank signer confirmed all three settlements.
+
+The pinned history top-up added two benign episodes billed on 30 November. The browser rehearsals used three distinct eligible customers with 30 November service dates. The S-D publisher recorded payment on 30 November UTC while the journeys ran on 1 December Dhaka time. Initial attempts were interrupted by low memory and browser failures. Ledger checks showed that those attempts added no intake or claim. The successful runs used the original chaincode service and all five peers with the 700 MiB business write floor in effect.
+
+| Claim, version 1 | Diagnosis / bill in poisha | E4 risk | Round 1 final block | S-D feed / round 2 start block | `AUTO_APPROVE` block and Dhaka time | Settlement block / poisha |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `medical-fe4df5e6-3402-4146-a81f-7259f653f7fa` | `M54.5` / 3,728,486 | 112,334,802 | 1278 | 1 / 1280 | 1285 at 01:30:09.469 | 1317 / 2,902,788 |
+| `medical-91f9878e-1bc4-4147-ac97-19c2a70bf538` | `R10.9` / 2,631,334 | 142,857,143 | 1293 | 2 / 1295 | 1300 at 01:31:18.206 | 1319 / 2,025,067 |
+| `medical-289824ff-29f5-441d-91e3-9dd36c16b4ba` | `R51.9` / 2,079,326 | 126,666,667 | 1308 | 3 / 1310 | 1315 at 01:32:06.101 | 1321 / 1,583,460 |
+
+Each first round returned `REQUEST_EVIDENCE` with OOD off. The Bank UI started all three second rounds within six seconds of the respective evidence windows opening. In each second round, `paymentOccurred` passed against the signed S-D feed and the Oracle approved within 22 seconds of the window opening. Every round recorded three distinct subject commitments and two byte-identical revealed vectors. All three version-3 approval certificates use `ORACLE_AUTO`. The chaincode package, E4 artifact, 170,731,707 threshold and rules were retained.
+
+All three browser dossiers passed `--require-readback` against independent Insurer peer reads. Each identified its receipt batch proof and one unopened commitment per round as missing optional sections. Ignored evidence includes `closeout-paid-proof.json`, the three browser exports and the separate peer readbacks. The five peers agreed at height 1322, head `74ef85292a118d65cf0476df1d23cb41c0e2454e617c3c0801b593131b46727e`. The supervisor reported `STOPPED` and all six ledger volumes were present. All 13 Gateway and source-adapter tests passed.
