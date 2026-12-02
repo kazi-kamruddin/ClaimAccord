@@ -26,6 +26,7 @@ const actors = [
 
 async function signIn(page: Page, account: string) {
   await page.goto("/workspace");
+  const customerSignIn = page.getByRole("link", { name: "Customer sign-in" });
   const labels: Record<string, string> = {
     "insurer-admin": "Insurer Administrator",
     "policyholder-1": "Policyholder One",
@@ -41,8 +42,24 @@ async function signIn(page: Page, account: string) {
     "bank-officer": "Bangladesh Commercial Bank",
   };
   const label = labels[account];
-  await page.getByRole("button", { name: new RegExp(label) }).click();
+  const accountButton = page.getByRole("button", { name: new RegExp(label) });
+  const onboarded = account === "policyholder-1" && !(await accountButton.isVisible()) && await customerSignIn.isVisible();
+  if (onboarded) {
+    await customerSignIn.click();
+    const email = page.getByRole("textbox", { name: "Email address" });
+    await email.fill(process.env.DEV_LITE_A11Y_EMAIL ?? "kazi.ahmed@example.com");
+    await email.press("Enter");
+    const displayed = page.getByLabel("One-time verification code", { exact: true });
+    await expect(displayed).toBeVisible();
+    const code = page.getByRole("textbox", { name: "Verification code" });
+    await code.fill((await displayed.textContent() ?? "").trim());
+    await code.press("Enter");
+    await expect(page).toHaveURL(/\/workspace\/policyholder$/);
+  } else {
+    await accountButton.click();
+  }
   await page.waitForLoadState("networkidle");
+  return onboarded;
 }
 
 test("public landing page describes the permissioned network", async ({ page }) => {
@@ -52,6 +69,9 @@ test("public landing page describes the permissioned network", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Published coverage packages" })).toBeVisible();
   expect(response?.headers()["x-frame-options"]).toBe("DENY");
   expect(response?.headers()["x-content-type-options"]).toBe("nosniff");
+  const favicon = await page.request.get("/favicon.ico");
+  expect(favicon.ok()).toBe(true);
+  expect(favicon.headers()["content-type"]).toContain("image/");
 });
 
 test("liveness, dependency readiness, public catalog, and not-found behavior are explicit", async ({ page, request }) => {
@@ -83,19 +103,20 @@ test("liveness, dependency readiness, public catalog, and not-found behavior are
 
 for (const actor of actors) {
   test(`${actor.account} reaches only its canonical workspace`, async ({ page }) => {
-    await signIn(page, actor.account);
+    const onboarded = await signIn(page, actor.account);
+    const heading = onboarded ? "Insurance card" : actor.heading;
     await expect(page).toHaveURL(new RegExp(`/workspace/${actor.workspace}$`));
-    await expect(page.getByRole("heading", { name: actor.heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await expect(page.getByRole("navigation", { name: new RegExp("navigation$") })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Workspace pages" })).toBeVisible();
-    const form = await openOperation(page, actor.action);
+    const form = await openOperation(page, onboarded ? "acquireMedicalPolicy" : actor.action);
     await expect(form.locator('[name]').first()).toBeVisible();
     await page.goto(`/workspace/${actor.workspace}`);
 
     const anotherWorkspace = actor.workspace === "insurer" ? "bank" : "insurer";
     await page.goto(`/workspace/${anotherWorkspace}`);
     await expect(page).toHaveURL(new RegExp(`/workspace/${actor.workspace}$`));
-    await expect(page.getByRole("heading", { name: actor.heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   });
 }
 

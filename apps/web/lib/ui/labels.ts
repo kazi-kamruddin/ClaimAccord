@@ -10,6 +10,15 @@ export function organizationLabel(msp: string): string {
   return ORGANIZATION_LABELS[msp] ?? msp;
 }
 
+export function formatModelLabel(version: string): string {
+  switch (version) {
+    case "fabric-xgb-synthetic-v1": return "Diagnostic Risk Model v1";
+    case "fabric-xgb-synthetic-e3": return "Diagnostic Risk Model E3";
+    case "fabric-ebm-synthetic-e4": return "Diagnostic Risk Model E4";
+    default: return version;
+  }
+}
+
 export function bankDisplayName(
   bankId: string,
   banks?: ReadonlyArray<{ id: string; name?: string | null }>,

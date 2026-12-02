@@ -4,7 +4,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { EmptyState, MonoHash } from "./ui/surfaces";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { oracleGovernanceActions, type GovernanceAction, type GovernanceRole, type GovernanceView } from "@/lib/fabric/oracle-governance";
-import { formatActorLabel, organizationLabel } from "@/lib/ui/labels";
+import { formatActorLabel, formatModelLabel, organizationLabel } from "@/lib/ui/labels";
 
 const endpoint = "/api/medical/oracle-governance";
 
@@ -81,7 +81,7 @@ export function OracleGovernance({ role, fallback }: { role: GovernanceRole; fal
       {data.releases.length ? <ul>{data.releases.map(row => {
         const eligibleAt = Date.parse(row.activationEligibleAt ?? "");
         const remainingSeconds = Number.isFinite(eligibleAt) && clock ? Math.max(0, Math.ceil((eligibleAt - clock) / 1000)) : null;
-        return <li key={row.id}><div className="reviewSummaryRow"><span>{row.id} · {row.modelVersion}</span><StatusBadge status={row.status ?? "PENDING"} />
+        return <li key={row.id}><div className="reviewSummaryRow"><span>{row.id}{row.modelVersion && ` · ${formatModelLabel(row.modelVersion)}`}</span><StatusBadge status={row.status ?? "PENDING"} />
           {row.status === "APPROVED" && remainingSeconds !== null && <span className="tabular-nums">· {remainingSeconds ? `Activation in ${remainingSeconds} s` : "Activation window open"}</span>}
         </div></li>;
       })}</ul> : <EmptyState>No model release registered.</EmptyState>}

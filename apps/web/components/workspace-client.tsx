@@ -38,7 +38,7 @@ import { decryptEvidenceBytes, encryptEvidenceBytes, sha256Hex } from "@/lib/evi
 import { createEvidenceRecovery, restoreEvidenceRecovery } from "@/lib/evidence/recovery";
 import { recoverableTransactions } from "@/lib/workflows/recoverable";
 import { pendingPremiumKey, readSavedAction, parseSavedAction, saveAction, savedActionKey, type SavedWorkflowAction } from "@/lib/workflows/saved-action";
-import { formatEnumLabel, organizationLabel } from "@/lib/ui/labels";
+import { formatEnumLabel, formatModelLabel, organizationLabel } from "@/lib/ui/labels";
 
 type AssetType = "partner-agreement" | "hospital-invoice" | "package" | "policy" | "claim" | "evidence" | "evidence-batch" | "evidence-grant" | "verification" | "decision" | "review" | "appeal" | "fraud-assessment" | "settlement" | "access" | "claim-history" | "account" | "bank-transfer" | "mandate" | "premium-payment" | "premium-adjustment" | "collection" | "benefit-plan" | "beneficiaries" | "benefit-request" | "liability" | "oracle-snapshot" | "oracle-request" | "oracle-commitment" | "oracle-result" | "oracle-history" | "privacy-credential" | "privacy-presentation";
 type NotificationItem = { id: string; title: string; message: string; assetId: string; blockNumber: string };
@@ -1002,7 +1002,7 @@ export function WorkspaceClient({
         <div className="metricCard"><span>Conflicts / timeouts</span><strong>{oracleOperations.metrics.conflicts} / {oracleOperations.metrics.timeouts}</strong><small>Routed to auditors</small></div>
       </div>
       <div className="queueList" style={{ marginTop: 14 }}>{oracleOperations.workers.map((worker) => <div className="queueItem" key={worker.oracleId}>
-        <div><div className="queueTitle"><strong>{worker.label}</strong><StatusBadge status={worker.status} /></div><p>{worker.registrySource} · snapshot v{worker.registryVersion} · model {worker.modelVersion || "unavailable"}</p><small>Ref #{worker.lastProcessedBlock ?? "—"} · request {worker.lastProcessedRequestId ?? "—"} · {worker.lastProcessingLatencyMs ?? "—"} ms</small>{worker.lastError && <p className="formError" role="alert">{worker.lastError}</p>}</div>
+        <div><div className="queueTitle"><strong>{worker.label}</strong><StatusBadge status={worker.status} /></div><p>{worker.registrySource} · snapshot v{worker.registryVersion} · model {formatModelLabel(worker.modelVersion || "unavailable")}</p><small>Ref #{worker.lastProcessedBlock ?? "—"} · request {worker.lastProcessedRequestId ?? "—"} · {worker.lastProcessingLatencyMs ?? "—"} ms</small>{worker.lastError && <p className="formError" role="alert">{worker.lastError}</p>}</div>
         <span>{worker.counts.commitments} commit / {worker.counts.reveals} reveal</span>
       </div>)}</div>
     </>}

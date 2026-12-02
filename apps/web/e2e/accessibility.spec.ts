@@ -145,7 +145,7 @@ test("an onboarded customer can navigate the claim, OCR and appeal controls with
   await pageNumber.press("Tab");
   await expect(extract).toBeFocused();
   await extract.press("Enter");
-  await expect(retrieval.getByRole("status").filter({ hasText: "page number from 1 to 10" })).toBeVisible();
+  await expect(retrieval.getByRole("alert").filter({ hasText: "page number from 1 to 10" })).toBeVisible();
   await pageNumber.fill("1");
   await extract.press("Enter");
   await expect(retrieval.getByRole("textbox", { name: "Invoice number" })).toHaveValue("MED-250", { timeout: 60_000 });

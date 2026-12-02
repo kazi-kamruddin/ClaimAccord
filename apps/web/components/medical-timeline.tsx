@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { OracleExplanation } from "@/components/oracle-explanation";
 import type { MedicalTimeline as Timeline } from "@/lib/fabric/medical-timeline";
 import { formatBdt } from "@/lib/money";
-import { formatDateTimeDhaka, formatEnumLabel } from "@/lib/ui/labels";
+import { formatDateTimeDhaka, formatEnumLabel, formatModelLabel } from "@/lib/ui/labels";
 
 function Approval({ approval }: { approval: NonNullable<Timeline["approval"]> }) {
   return <div>
@@ -36,7 +36,7 @@ export function MedicalTimeline({ timeline }: { timeline: Timeline }) {
       <strong>Pinned Oracle inputs</strong>
       {timeline.oracle.finalizationCode && <> <StatusBadge status={timeline.oracle.finalizationCode} /></>}
       <p>Registry <code className="medicalTimelineId">{timeline.oracle.snapshotId}</code></p>
-      <p>Model <code className="medicalTimelineId">{timeline.oracle.modelVersion === "fabric-xgb-synthetic-v1" ? "Diagnostic Risk Model v1" : timeline.oracle.modelVersion}</code></p>
+      <p>Model {formatModelLabel(timeline.oracle.modelVersion)}</p>
       <code className="medicalTimelineId">{timeline.oracle.modelHash}</code>
       {timeline.oracle.modelVersion === "fabric-xgb-synthetic-v1" &&
         ["EXACT_CONSENSUS", "NEGATIVE_RESULT"].includes(timeline.oracle.finalizationCode) &&
