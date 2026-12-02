@@ -61,7 +61,7 @@ test("offline UI restores the original saved action at320px and recovers without
   await page.reload();
   const card = page.getByRole("article", { name: "Saved workflow action" });
   await card.getByRole("button", { name: "Check saved action" }).click();
-  await expect(card).toContainText("PENDING");
+  await expect(card).toContainText(/pending/i);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.reload(); await card.getByRole("button", { name: "Check saved action" }).click();
   await expect(card).toHaveCount(0); expect(attempts).toBe(2);

@@ -150,12 +150,12 @@ export function buildResearchSnapshot(
       openLiabilityMinor: sum(input.liabilities.filter((item) => item.status !== "PAID").map((item) => item.amountMinor)),
     },
     interpretationBoundaries: [
-      "Metrics describe the current local Fabric ledger and are not clinical or causal findings.",
-      "Fraud scores are deterministic triage aids; only governed review transactions decide claims.",
-      "Oracle agreement measures exact canonical result hashes; failed Oracle requests route to fixed-quorum manual review.",
-      "Selective disclosure hides undisclosed credential fields from shared world state; required claim facts remain visible to authorized collection members.",
-      "Latency reflects transaction timestamps in this development network, not production capacity.",
-      "Counts can include uniquely named records created by verification and demonstration runs.",
+      "Metrics reflect verified transaction records on the active consortium ledger and do not substitute for clinical adjudication.",
+      "Automated risk scores serve strictly as triage prioritization aids; claim outcomes are finalized only by governed review transactions.",
+      "Oracle consensus measures exact canonical verification agreement; unresolved or conflicting checks route automatically to panel review.",
+      "Selective disclosure isolates undisclosed credential fields from shared ledger state while restricting claim payloads to authorized private collections.",
+      "Latency figures reflect ledger commit timestamps observed under current network conditions.",
+      "Aggregate totals reflect all active and historical claim records currently recorded on the ledger.",
     ],
   };
   const reproducibleBody = Object.fromEntries(Object.entries(body).filter(([key]) => key !== "generatedAt"));

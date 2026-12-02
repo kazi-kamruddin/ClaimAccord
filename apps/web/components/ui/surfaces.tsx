@@ -45,7 +45,7 @@ export function TelemetryDot({ pulse = false, className }: { pulse?: boolean; cl
 }
 
 export function BadgeFrame({ className, ...props }: ComponentPropsWithRef<"span">) {
-  return <span {...props} className={cn("max-w-full min-w-0 items-center wrap-anywhere font-technical tabular-nums", className)} />;
+  return <span {...props} className={cn("max-w-full min-w-0 items-center wrap-anywhere font-interface font-semibold tabular-nums", className)} />;
 }
 
 export function Table({ className, ...props }: ComponentPropsWithRef<"table">) {

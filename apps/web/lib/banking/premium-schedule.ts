@@ -51,7 +51,7 @@ type StandingPolicy = Pick<Policy, "status" | "startDate" | "endDate" | "nextPre
 // Mirrors the chaincode's medical premium timing rules so the interface only
 // offers payments the ledger will accept. The chaincode remains the authority.
 export function premiumStanding(policy: StandingPolicy, today: string): { canPay: boolean; note: string } {
-  if (policy.status === "CANCELLED" || policy.status === "EXPIRED") return { canPay: false, note: `This policy is ${policy.status.toLowerCase()}.` };
+  if (policy.status === "CANCELLED" || policy.status === "EXPIRED") return { canPay: false, note: `This policy is ${policy.status === "CANCELLED" ? "canceled" : policy.status.toLowerCase()}.` };
   if (!policy.medicalRulesVersion) return { canPay: true, note: "" };
   const grace = policy.gracePeriodDays || defaultGracePeriodDays;
   if (policy.status === "PENDING_PAYMENT") {
@@ -64,11 +64,11 @@ export function premiumStanding(policy: StandingPolicy, today: string): { canPay
   if (policy.status === "LAPSED") {
     return policy.reinstatedDate === today && policy.nextPremiumDueDate === today
       ? { canPay: true, note: `Reinstated today. Cover resumes once today's installment is paid; the lapse gap is not covered and waiting periods restart.` }
-      : { canPay: false, note: "This policy has lapsed. Missed installments cannot be paid; ask the Insurer to reinstate it." };
+      : { canPay: false, note: "This policy has lapsed. Missed installments cannot be paid; ask the insurer to reinstate it." };
   }
   const due = policy.nextPremiumDueDate || policy.startDate;
   const graceEnd = addDays(due, grace);
-  if (today > graceEnd) return { canPay: false, note: `The grace period for the installment due ${due} ended on ${graceEnd}. The policy has lapsed; ask the Insurer to reinstate it.` };
+  if (today > graceEnd) return { canPay: false, note: `The grace period for the installment due ${due} ended on ${graceEnd}. The policy has lapsed; ask the insurer to reinstate it.` };
   if (today > due) return { canPay: true, note: `In grace until ${graceEnd}. Paying now keeps cover continuous.` };
   return { canPay: true, note: "" };
 }

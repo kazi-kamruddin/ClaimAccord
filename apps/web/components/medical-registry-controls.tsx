@@ -1,5 +1,7 @@
 "use client";
 
+import { StatusBadge } from "@/components/status-badge";
+import { EmptyState } from "@/components/ui/surfaces";
 import { useEffect, useState } from "react";
 import type { OracleRegistrySnapshot } from "@/lib/fabric/types";
 import { verifyRegistryManifest, type RegistryManifest } from "@/lib/oracle/registry-manifest";
@@ -14,11 +16,11 @@ type CheckedManifest = {
 };
 
 export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hospitalOfficer" }) {
-  // The dev-lite demo has one medical partner hospital (Dhaka Central Medical Hospital).
-  const [hospitalId, setHospitalId] = useState("hospital-demo");
+  const [hospitalId, setHospitalId] = useState("");
   const [snapshots, setSnapshots] = useState<OracleRegistrySnapshot[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [checked, setChecked] = useState<Record<string, CheckedManifest>>({});
   const [sourceCheck, setSourceCheck] = useState<{ hospitalId: string; incompleteCount: number | null }>();
@@ -54,6 +56,7 @@ export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hosp
   async function run(body?: Record<string, string>) {
     setBusy(true);
     setMessage("");
+    setError("");
     try {
       if (body) {
         const response = await fetch("/api/medical/registry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -67,8 +70,8 @@ export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hosp
       setChecked({});
       if (role === "insurerAdmin") setSourceRefresh(value => value + 1);
       setMessage(body ? "Registry action confirmed." : "Registry refreshed.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Registry unavailable");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Registry unavailable");
     } finally {
       setBusy(false);
     }
@@ -76,6 +79,7 @@ export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hosp
   async function reviewContents(snapshot: OracleRegistrySnapshot) {
     setBusy(true);
     setMessage("");
+    setError("");
     setChecked(previous => {
       const next = { ...previous };
       delete next[snapshot.id];
@@ -91,8 +95,8 @@ export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hosp
         manifest, comparisonUnavailable: body.comparisonUnavailable,
         proposedRoot: snapshot.rootHash, ...verification,
       } }));
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Registry contents unavailable");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Registry contents unavailable");
     } finally {
       setBusy(false);
     }
@@ -102,10 +106,22 @@ export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hosp
     const outcome = checked[snapshot.id];
     const diff = outcome?.manifest.diff;
     const incomplete = outcome?.manifest.snapshot.modelContext?.incompleteInvoiceIds ?? [];
+    const canAttest = Boolean(outcome?.canAttest && outcome.proposedRoot === snapshot.rootHash);
     return <>
-      <button type="button" className="secondary button" disabled={busy} onClick={() => void reviewContents(snapshot)}>Check proposed records</button>
+      <div className="medicalButtonGroup">
+        <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={() => void reviewContents(snapshot)}>Check proposed records</button>
+        <button type="button" className="primary button"
+          disabled={busy || !canAttest}
+          aria-busy={busy}
+          onClick={() => { if (outcome?.canAttest) void run({ action: "attest", id: snapshot.id, rootHash: outcome.root }); }}>
+          Attest this snapshot
+        </button>
+      </div>
+      {!outcome && <p className="cardNote">Check proposed records first to verify the root hash before attesting.</p>}
       {outcome && <div className="medicalSubpanel">
-        <p role="status">{outcome.canAttest ? "Recomputed root matches the proposal." : "Registry contents do not match the proposal root."}</p>
+        <p className={outcome.canAttest ? "statusSuccess" : "formError"} role={outcome.canAttest ? "status" : "alert"}>
+          {outcome.canAttest ? "Verified snapshot root matches the proposal." : "Registry contents do not match the proposal root."}
+        </p>
         {outcome.manifest.previousId && <p>Compared with {outcome.manifest.previousId}.</p>}
         {outcome.comparisonUnavailable && <p className="evidenceWarning">The previous attested manifest is unavailable for comparison.</p>}
         {diff && <dl>
@@ -118,40 +134,42 @@ export function MedicalRegistryControls({ role }: { role: "insurerAdmin" | "hosp
         <details><summary>Review {outcome.manifest.snapshot.records.length} submitted records</summary>
           <ul>{outcome.manifest.snapshot.records.map(record => <li key={record.invoiceId}>
             <strong>{record.invoiceId}</strong>
-            <p>{record.status} · {record.validFrom} to {record.validThrough} · {formatBdt(record.maximumAmountMinor)}</p>
+            <p className="reviewSummaryRow"><StatusBadge status={record.status} /> <span>{record.validFrom} to {record.validThrough} · <span className="tabular-nums">{formatBdt(record.maximumAmountMinor)}</span></span></p>
           </li>)}</ul>
         </details>
       </div>}
-      <button type="button" className="primary button"
-        disabled={busy || !outcome?.canAttest || outcome.proposedRoot !== snapshot.rootHash}
-        onClick={() => { if (outcome?.canAttest) void run({ action: "attest", id: snapshot.id, rootHash: outcome.root }); }}>
-        Attest this snapshot
-      </button>
     </>;
   }
   return <article className="workCard workCardWide medicalRegistryCard" id="medical-registry">
     <h2>Medical registry approvals</h2>
     {role === "insurerAdmin" && <>
-      <button type="button" className="secondary button" disabled={busy} onClick={() => void run({ action: "activate" })}>Activate approval certificates</button>
-      <form className="workflowForm registryProposalForm" onSubmit={event => { event.preventDefault(); void run({ action: "propose", hospitalId }); }}>
-        <label>Hospital ID<input required value={hospitalId} onChange={event => setHospitalId(event.target.value)} /></label>
+      <div className="medicalButtonGroup">
+        <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={() => void run({ action: "activate" })}>Activate approval certificates</button>
+        <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={() => void run()}>Refresh registry proposals</button>
+      </div>
+      <form className="workflowForm" onSubmit={event => { event.preventDefault(); void run({ action: "propose", hospitalId: hospitalId.trim() }); }}>
+        <label>Hospital ID<input required disabled={busy} spellCheck={false} autoComplete="off" placeholder="Enter partner hospital ID" value={hospitalId} onChange={event => setHospitalId(event.target.value)} /></label>
         {sourceCheck?.hospitalId === hospitalId.trim() && (sourceCheck.incompleteCount === null
           ? <p className="evidenceWarning" role="status">Source completeness could not be checked.</p>
           : sourceCheck.incompleteCount > 0
-            ? <p className="evidenceWarning" role="status">{sourceCheck.incompleteCount} incomplete medical sources at this hospital. Affected claims can go to auditor review.</p>
+            ? <p className="evidenceWarning" role="status"><span className="tabular-nums">{sourceCheck.incompleteCount}</span> incomplete medical {sourceCheck.incompleteCount === 1 ? "source" : "sources"} at this hospital. Affected claims can go to auditor review.</p>
             : null)}
-        <button type="submit" className="primary button" disabled={busy}>Propose registry snapshot</button>
+        <button type="submit" className="primary button" disabled={busy || !hospitalId.trim()} aria-busy={busy}>Propose registry snapshot</button>
       </form>
     </>}
-    <button type="button" className="secondary button" disabled={busy} onClick={() => void run()}>Refresh registry proposals</button>
-    <p role="status">{message}</p>
+    {role !== "insurerAdmin" && <div className="medicalButtonGroup">
+      <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={() => void run()}>Refresh registry proposals</button>
+    </div>}
+    {message && <p className="statusSuccess" role="status">{message}</p>}
+    {error && <p className="formError" role="alert">{error}</p>}
     {ordered.length > visible.length || showHistory ? <button type="button" className="secondary button" onClick={() => setShowHistory(value => !value)}>
       {showHistory ? "Hide older snapshots" : `Show ${ordered.length - visible.length} older snapshots`}</button> : null}
-    <ul>{visible.map(snapshot => <li key={snapshot.id}>
-      <strong>{snapshot.id} · {snapshot.hospitalId} · {snapshot.status}</strong>
-      <p>Rules {snapshot.rulesVersion} · {snapshot.recordCount} records</p>
-      <p><code>{snapshot.rootHash}</code></p>
-      {role === "hospitalOfficer" && snapshot.status === "PROPOSED" && manifestView(snapshot)}
-    </li>)}</ul>
+    {visible.length === 0 ? <EmptyState>No registry snapshots loaded yet. Refresh registry proposals to check pending or attested records.</EmptyState>
+      : <ul>{visible.map(snapshot => <li key={snapshot.id}>
+        <div className="reviewSummaryRow"><strong>{snapshot.id} · {snapshot.hospitalId}</strong><StatusBadge status={snapshot.status ?? "PROPOSED"} /></div>
+        <p>Rules {snapshot.rulesVersion} · <span className="tabular-nums">{snapshot.recordCount}</span> records</p>
+        <p><code className="monoWrap">{snapshot.rootHash}</code></p>
+        {role === "hospitalOfficer" && snapshot.status === "PROPOSED" && manifestView(snapshot)}
+      </li>)}</ul>}
   </article>;
 }

@@ -8,7 +8,7 @@ const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const accounts = {
   insurer: ["Insurer Administrator", "insurer"], holder: ["Policyholder One", "policyholder"],
   hospital: ["Dhaka Central Medical Hospital", "hospital"], hospital2: ["Chattogram Metropolitan Hospital", "hospital"],
-  bank: ["Bangladesh Demo Commercial Bank", "bank"], auditor1: ["Independent Auditor One", "auditor"],
+  bank: ["Bangladesh Commercial Bank", "bank"], auditor1: ["Independent Auditor One", "auditor"],
   auditor2: ["Independent Auditor Two", "auditor"], auditor3: ["Independent Auditor Three", "auditor"],
   auditor4: ["Independent Auditor Four", "auditor"],
 } as const;
@@ -133,7 +133,7 @@ test("@rehearsal ordinary forms complete premiums, automatic routing, review, ap
       await card.getByText("Enter payment details manually").click();
       for (const [label, value] of Object.entries({ "Policy ID": id("policy"), "Customer account ID": id("customer"), "Insurer account ID": id("premium"), "Transfer ID": id("otp-transfer"), "Payment ID": id("otp-payment"), "Period starts": "2026-01-01", "Period ends": "2026-01-30", "Premium (BDT)": "100.00", "External bank receipt": id("otp-bank-reference") })) await card.getByLabel(label, { exact: true }).fill(value);
       await card.getByRole("button", { name: "Email OTP", exact: true }).click();
-      const code = card.locator(".evidenceWarning strong"); await expect(code).toHaveText(/^\d{6}$/);
+      const code = card.locator(".statusSuccess strong"); await expect(code).toHaveText(/^\d{6}$/);
       await card.getByLabel("Six-digit OTP", { exact: true }).fill((await code.textContent())!);
       const paid = page.waitForResponse(response => response.url().endsWith("/api/banking/premium-payment") && response.request().method() === "POST", { timeout: 120000 });
       await card.getByRole("button", { name: "Authorize premium", exact: true }).click();

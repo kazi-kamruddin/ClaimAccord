@@ -77,11 +77,12 @@ export function ReceiptReview({ file, evidenceId, facts }: { file: Blob; evidenc
     }
   }
 
-  return <section className="medicalSubpanel receiptReviewPanel" aria-label="Claimant OCR receipt">
+  return <section className="medicalSubpanel" aria-label="Claimant OCR receipt">
     <h3>Claimant OCR receipt</h3>
     <label>Open the claimant’s private OCR receipt<input type="file" accept="application/json,.json" disabled={busy}
       onChange={event => { const input = event.target.files?.[0]; if (input) void load(input); }} /></label>
-    {status && <p role="status">{status}</p>}
+    {busy && <p className="cardNote" role="status">Loading receipt preview…</p>}
+    {status && <p className="formError" role="alert">{status}</p>}
     {review && <>
       <p>Claimant-supplied OCR fields. The source file hash matches this evidence.</p>
       {/* eslint-disable-next-line @next/next/no-img-element -- Keep the private evidence page in the browser. */}

@@ -7,7 +7,7 @@ const accounts = [
   { name: "Insurer Administrator", selector: /Insurer Administrator/ },
   { name: "Hospital Officer", selector: /Dhaka Central Medical Hospital/ },
   { name: "Independent Auditor One", selector: /Independent Auditor One/ },
-  { name: "Bank Officer", selector: /Bangladesh Demo Commercial Bank/ },
+  { name: "Bank Officer", selector: /Bangladesh Commercial Bank/ },
 ] as const;
 
 async function expectWcagAA(page: Page, surface: string) {
@@ -41,7 +41,7 @@ test("ledger-derived research dashboard passes automated WCAG 2.1 AA checks", as
   await page.getByRole("button", { name: /Insurer Administrator/ }).click();
   await page.waitForURL(/\/workspace\/insurer$/);
   await page.goto("/research");
-  await expect(page.getByRole("heading", { name: "Block-Insure thesis dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operations & Assurance Analytics" })).toBeVisible();
   await expectWcagAA(page, "research dashboard");
 });
 
@@ -58,7 +58,7 @@ test("an onboarded customer can navigate the claim, OCR and appeal controls with
   await email.fill(process.env.DEV_LITE_A11Y_EMAIL ?? "kazi.ahmed@example.com");
   await email.press("Enter");
   const codeInput = page.getByRole("textbox", { name: "Verification code" });
-  const displayCode = page.getByLabel("Demo verification code", { exact: true });
+  const displayCode = page.getByLabel("One-time verification code", { exact: true });
   await expect(codeInput).toBeFocused();
   await expect(displayCode).toBeVisible();
   const code = await displayCode.textContent();
@@ -96,7 +96,7 @@ test("an onboarded customer can navigate the claim, OCR and appeal controls with
   const claim = reviewCard.getByRole("textbox", { name: "Medical claim ID" });
   await claim.fill("??");
   await reviewCard.getByRole("button", { name: "Load medical case" }).press("Enter");
-  await expect(reviewCard.getByRole("status").filter({ hasText: "Enter a valid claim ID" })).toBeVisible();
+  await expect(reviewCard.getByRole("alert").filter({ hasText: "Enter a valid claim ID" })).toBeVisible();
   await claim.fill(claimId);
   await reviewCard.getByRole("button", { name: "Load medical case" }).press("Enter");
   await expect(reviewCard.getByText("Remaining cover at submission", { exact: true })).toBeVisible();
@@ -128,7 +128,7 @@ test("an onboarded customer can navigate the claim, OCR and appeal controls with
   await expect(reviewCard.getByLabel("New appeal document")).toBeFocused();
   await expect(submitAppeal).toBeEnabled();
   await submitAppeal.press("Enter");
-  await expect(reviewCard.getByRole("status").filter({ hasText: "Refresh the case" })).toBeVisible();
+  await expect(reviewCard.getByRole("alert").filter({ hasText: "Refresh the case" })).toBeVisible();
   await expectWcagAA(page, "medical appeal and status feedback");
 
   await page.goto("/workspace/policyholder/documents");

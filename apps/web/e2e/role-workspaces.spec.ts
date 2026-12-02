@@ -38,7 +38,7 @@ async function signIn(page: Page, account: string) {
     "auditor-2": "Independent Auditor Two",
     "auditor-3": "Independent Auditor Three",
     "auditor-4": "Independent Auditor Four",
-    "bank-officer": "Bangladesh Demo Commercial Bank",
+    "bank-officer": "Bangladesh Commercial Bank",
   };
   const label = labels[account];
   await page.getByRole("button", { name: new RegExp(label) }).click();
@@ -124,7 +124,7 @@ test("research metrics are role-restricted and reproducibly identified", async (
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, "insurer-admin");
   await page.goto("/research");
-  await expect(page.getByRole("heading", { name: "Block-Insure thesis dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operations & Assurance Analytics" })).toBeVisible();
   await expect(page.getByText(/Hash [a-f0-9]{64}/)).toBeVisible();
 });
 

@@ -39,27 +39,27 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
     { name: "service", label: "Service performed", kind: "select", options: ["SURGERY", "CONSULTATION", "DIAGNOSTIC", "INPATIENT", "OTHER"] },
     { name: "admissionDate", label: "Admission date", kind: "date" }, { name: "dischargeDate", label: "Discharge date", kind: "date" },
     { name: "serviceDate", label: "Documented service date", kind: "date", help: "Claims are filed against this date. Leave it empty only if it is genuinely unknown." }, { name: "billBdt", label: "Billed BDT", kind: "money" },
-    { name: "invoiceDate", label: "Billing date", kind: "date", help: "Oracle verification needs the billing date. Without it this Hospital's history is incomplete and automatic verification is refused." }, { name: "diagnosisCode", label: "Diagnosis code (if recorded)" },
+    { name: "invoiceDate", label: "Billing date", kind: "date", help: "Oracle verification requires the billing date. Without it the hospital history is incomplete and automatic verification is declined." }, { name: "diagnosisCode", label: "Diagnosis code (if recorded)" },
   ] },
-  configureMedicalRules: { label: "Configure reimbursement terms", description: "Set the rules for a draft package before publishing it. Days follow Asia/Dhaka; calculations round down to the minor unit.", fields: [
+  configureMedicalRules: { label: "Configure reimbursement terms", description: "Set coverage rules for a draft package before publishing. Calendar days follow Bangladesh Standard Time; calculations round down to whole poisha.", fields: [
     { name: "packageId", label: "Draft package ID" },
     { name: "service", label: "Covered service", kind: "select", options: ["SURGERY", "CONSULTATION", "DIAGNOSTIC", "INPATIENT", "OTHER"] },
-    { name: "sublimit", label: "Service sublimit (BDT)", kind: "money" }, { name: "deductibleBps", label: "Deductible (basis points)" },
-    { name: "deductibleCap", label: "Deductible cap (BDT)", kind: "money" }, { name: "shareBps", label: "Insurer share (basis points)" },
+    { name: "sublimit", label: "Service sublimit (BDT)", kind: "money" }, { name: "deductibleBps", label: "Deductible (basis points)", placeholder: "1000", help: "10000 = 100% (for example, 1000 = 10%)." },
+    { name: "deductibleCap", label: "Deductible cap (BDT)", kind: "money" }, { name: "shareBps", label: "Insurer share (basis points)", placeholder: "8000", help: "10000 = 100% (for example, 8000 = 80%)." },
     { name: "waitingDays", label: "Waiting days" }, { name: "filingDays", label: "Filing days after service" },
     { name: "evidenceRequired", label: "Always require uploaded evidence", kind: "select", options: ["No", "Yes"] },
   ] },
-  acquireMedicalPolicy: { label: "Accept terms and acquire medical policy", description: "Review the published terms before accepting their digest. A premium payment activates coverage.", fields: [
+  acquireMedicalPolicy: { label: "Accept terms and acquire medical policy", description: "Review the published terms before accepting them. Coverage activates upon first premium payment.", fields: [
     { name: "id", label: "Policy ID" }, { name: "packageId", label: "Published package ID" },
     { name: "startDate", label: "Coverage start", kind: "date" }, { name: "endDate", label: "Coverage end", kind: "date" },
     { name: "acceptedTermsHash", label: "Accepted terms digest" },
   ] },
-  verifyMedicalAssociation: { label: "Verify patient association", description: "Confirm or revoke the identity match using the verified source and this exact revision.", fields: [
-    { name: "episodeId", label: "Episode ID" }, { name: "revision", label: "Episode revision" }, { name: "beneficiaryId", label: "Covered patient subject" },
+  verifyMedicalAssociation: { label: "Verify patient association", description: "Confirm or revoke the patient identity match for this episode revision.", fields: [
+    { name: "episodeId", label: "Episode ID" }, { name: "revision", label: "Episode revision" }, { name: "beneficiaryId", label: "Covered patient ID" },
     { name: "decisionBasis", label: "Decision basis reference" }, { name: "associationDecision", label: "Association", kind: "select", options: ["VERIFY", "REVOKE"] },
   ] },
-  registerMedicalOracleBenchmark: { label: "Register Oracle benchmark facts", description: "Use a documented insurer reference for expected charges and recorded provider status. Hospital intake does not supply these values.", fields: [
-    { name: "hospitalId", label: "Hospital subject" }, { name: "service", label: "Service", kind: "select", options: ["SURGERY", "CONSULTATION", "DIAGNOSTIC", "INPATIENT", "OTHER"] },
+  registerMedicalOracleBenchmark: { label: "Register Oracle benchmark facts", description: "Record insurer benchmark tariffs and verified license standing for a contracted hospital.", fields: [
+    { name: "hospitalId", label: "Hospital ID" }, { name: "service", label: "Service", kind: "select", options: ["SURGERY", "CONSULTATION", "DIAGNOSTIC", "INPATIENT", "OTHER"] },
     { name: "minimum", label: "Expected minimum BDT", kind: "money" }, { name: "maximum", label: "Expected maximum BDT", kind: "money" },
     { name: "licenseStatus", label: "Recorded license status", kind: "select", options: ["ACTIVE", "SUSPENDED", "BLACKLISTED"] },
     { name: "sourceReference", label: "Benchmark source reference" },
@@ -67,20 +67,20 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   prepareMedicalClaim: { label: "Prepare medical claim", description: "Save a receipt for the selected episode version.", fields: [] },
   submitMedicalClaim: { label: "Submit medical claim", description: "Accept the current reimbursement statement.", fields: [] },
   acceptMedicalCorrection: { label: "Accept medical correction", description: "Review the corrected statement.", fields: [] },
-  recordHospitalModelFacts: { label: "Record model source facts", description: "Immutable private source facts for the synthetic thesis model. Use explicit categories and expected ranges; source attestations do not establish medical truth.", fields: [
+  recordHospitalModelFacts: { label: "Record clinical source facts", description: "Record verified billing categories and charge bounds for automated claim risk assessment.", fields: [
     { name: "invoiceId", label: "Finalized invoice ID" }, { name: "treatmentType", label: "Treatment category" },
     { name: "diagnosisCode", label: "Diagnosis code (empty if unknown)" }, { name: "invoiceDate", label: "Invoice date", kind: "date" },
     { name: "expectedMinBdt", label: "Expected minimum BDT", kind: "money" }, { name: "expectedMaxBdt", label: "Expected maximum BDT", kind: "money" },
     { name: "licenseStatus", label: "Recorded provider license status", kind: "select", options: ["ACTIVE", "SUSPENDED", "BLACKLISTED"] },
   ] },
-  startClaimProcessing: { label: "Start claim processing", description: "Send this claim to three Oracle workers to match its Hospital invoice. Two matching results determine the Oracle outcome.", fields: [{ name: "claimId", label: "Claim ID" }] },
+  startClaimProcessing: { label: "Start claim processing", description: "Dispatch this claim to verification nodes to match its hospital invoice. Two matching outcomes determine consensus.", fields: [{ name: "claimId", label: "Claim ID" }] },
   createPartnerAgreement: {
     label: "Register partner agreement",
-    description: "Record an active insurer agreement with an independent Hospital or Bank.",
+    description: "Record an active insurer agreement with a partner hospital or bank.",
     fields: [
-      { name: "id", label: "Agreement ID", placeholder: "agreement-hospital-1" },
+      { name: "id", label: "Agreement ID", placeholder: "e.g. agreement-hospital-1" },
       { name: "partnerType", label: "Partner type", kind: "select", options: ["HOSPITAL", "BANK"] },
-      { name: "partnerId", label: "Partner subject ID", placeholder: "hospital-demo" },
+      { name: "partnerId", label: "Partner identifier", placeholder: "e.g. hospital-partner-01" },
       { name: "name", label: "Organization name", placeholder: "Dhaka Central Medical Hospital" },
       { name: "location", label: "Location", placeholder: "Dhaka" },
       { name: "tier", label: "Network tier", placeholder: "Preferred" },
@@ -96,11 +96,11 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   },
   createPolicyPackage: {
     label: "Create policy package",
-    description: "Define a draft insurance product. Financial values are entered in BDT and converted to integer poisha before submission.",
+    description: "Define a draft insurance product. Enter financial values in BDT (up to two decimal places).",
     fields: [
       { name: "id", label: "Package ID", placeholder: "package-essential" },
       { name: "name", label: "Package name", placeholder: "Essential Health" },
-      { name: "description", label: "Public description", kind: "textarea", placeholder: "Coverage summary visible to channel members" },
+      { name: "description", label: "Public description", kind: "textarea", placeholder: "Coverage summary visible to policyholders and network partners" },
       { name: "premiumBdt", label: "Premium (BDT)", kind: "money", placeholder: "1250.00", help: "Charged for each 30-day installment." },
       { name: "coverageLimitBdt", label: "Coverage limit (BDT)", kind: "money", placeholder: "300000.00" },
       { name: "termsText", label: "Terms reference", kind: "textarea", placeholder: "Document identifier, version, or terms summary", help: "Hashed in this browser; only the SHA-256 digest is sent." },
@@ -108,11 +108,11 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   },
   configurePolicyPackagePartners: {
     label: "Configure policy partner network",
-    description: "Attach active contracted Hospitals and Banks to the policy package terms.",
+    description: "Attach active contracted hospitals and banks to the policy package terms.",
     fields: [
       { name: "id", label: "Package ID" },
-      { name: "hospitalIdsJson", label: "Hospital IDs", kind: "textarea", placeholder: '["hospital-demo","hospital-2"]' },
-      { name: "bankIdsJson", label: "Bank IDs", kind: "textarea", placeholder: '["bank-demo"]' },
+      { name: "hospitalIdsJson", label: "Hospital IDs", kind: "textarea", placeholder: '["hospital-partner-01","hospital-2"]' },
+      { name: "bankIdsJson", label: "Bank IDs", kind: "textarea", placeholder: '["partner-bank-01"]' },
     ],
   },
   publishPolicyPackage: {
@@ -134,7 +134,7 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
       { name: "deathBenefitBdt", label: "Death benefit (BDT)", kind: "money" },
       { name: "surrenderBenefitBdt", label: "Surrender benefit (BDT)", kind: "money" },
       { name: "maturityBenefitBdt", label: "Maturity benefit (BDT)", kind: "money" },
-      { name: "rulesText", label: "Benefit rules reference", kind: "textarea", help: "Hashed locally; the rules document is not placed on-chain." },
+      { name: "rulesText", label: "Benefit rules reference", kind: "textarea", help: "Hashed locally; only a verification digest is recorded on the ledger." },
     ],
   },
   publishBenefitPlan: {
@@ -153,7 +153,7 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
     fields: [
       { name: "id", label: "Policy ID", placeholder: "policy-1001" },
       { name: "packageId", label: "Package ID", placeholder: "package-essential" },
-      { name: "policyholderId", label: "Policyholder subject ID", placeholder: "policyholder1" },
+      { name: "policyholderId", label: "Policyholder member ID", placeholder: "policyholder1" },
       { name: "startDate", label: "Coverage starts", kind: "date" },
       { name: "endDate", label: "Coverage ends", kind: "date" },
     ],
@@ -194,28 +194,28 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
     fields: [{ name: "newId", label: "New policy ID" }, { name: "existingId", label: "Existing policy ID" }, { name: "newEndDate", label: "New coverage end", kind: "date" }],
   },
   openBankAccount: {
-    label: "Open simulated bank account",
-    description: "Create a balance-bearing customer or insurer account at an actively contracted Bank.",
-    fields: [{ name: "id", label: "Account reference ID" }, { name: "bankId", label: "Contracted Bank ID" }, { name: "ownerId", label: "Account owner subject ID" }, { name: "accountType", label: "Account type", kind: "select", options: ["CUSTOMER", "INSURER"] }, { name: "accountLabel", label: "Account label", placeholder: "Primary savings" }, { name: "maskedAccount", label: "Masked account number", placeholder: "**** **** 4821", help: "Show only the last four digits; hide the rest with *." }, { name: "openingBalanceBdt", label: "Opening balance (BDT)", kind: "money" }, { name: "accountTokenText", label: "Bank-vault token", help: "Hashed locally before Fabric submission." }],
+    label: "Open partner bank account",
+    description: "Create a balance-bearing customer or insurer account at an actively contracted partner bank.",
+    fields: [{ name: "id", label: "Account reference ID" }, { name: "bankId", label: "Contracted bank ID" }, { name: "ownerId", label: "Account owner ID" }, { name: "accountType", label: "Account type", kind: "select", options: ["CUSTOMER", "INSURER"] }, { name: "accountLabel", label: "Account label", placeholder: "Primary savings" }, { name: "maskedAccount", label: "Masked account number", placeholder: "**** **** 4821", help: "Show only the last four digits; hide the rest with *." }, { name: "openingBalanceBdt", label: "Opening balance (BDT)", kind: "money" }, { name: "accountTokenText", label: "Bank-vault token", help: "Hashed locally before submission." }],
   },
   adjustBankAccountBalance: {
     label: "Adjust account balance",
-    description: "Record an auditable simulated credit or debit for demonstration funding.",
+    description: "Record an audited credit or debit adjustment on a partner bank account.",
     fields: [{ name: "transferId", label: "Transfer ID" }, { name: "accountId", label: "Account reference ID" }, { name: "direction", label: "Direction", kind: "select", options: ["CREDIT", "DEBIT"] }, { name: "amountBdt", label: "Amount (BDT)", kind: "money" }, { name: "externalReferenceText", label: "External adjustment reference" }],
   },
   requestBankAccountLink: {
     label: "Request a bank account link",
-    description: "Ask a contracted Bank to link one of your accounts. Enter only the masked number; the Bank verifies the account and supplies its private details.",
-    fields: [{ name: "id", label: "Link request ID" }, { name: "bankId", label: "Contracted Bank ID" }, { name: "accountLabel", label: "Account nickname" }, { name: "maskedAccount", label: "Masked account number", placeholder: "**** 1234" }],
+    description: "Ask a contracted bank to link one of your accounts. Enter only the masked number; the bank verifies the account and supplies its private details.",
+    fields: [{ name: "id", label: "Link request ID" }, { name: "bankId", label: "Contracted bank ID" }, { name: "accountLabel", label: "Account nickname" }, { name: "maskedAccount", label: "Masked account number", placeholder: "**** 1234" }],
   },
   reviewBankAccountLink: {
     label: "Review a bank account link",
-    description: "Approve after verifying the customer's account in the Bank's own records, or reject. Approval opens the verified account with a private token and balance.",
+    description: "Approve after verifying the customer's account in the bank's records, or reject. Approval opens the verified account with a private token and balance.",
     fields: [{ name: "id", label: "Link request ID" }, { name: "outcome", label: "Outcome", kind: "select", options: ["APPROVE", "REJECT"] }, { name: "accountReferenceId", label: "New account reference ID (approval only)" }, { name: "accountTokenText", label: "Bank-vault token (approval only)" }, { name: "openingBalanceBdt", label: "Verified balance (BDT, approval only)", kind: "money" }, { name: "decisionText", label: "Decision reference" }],
   },
   cancelBankAccountLink: {
     label: "Cancel a bank account link request",
-    description: "Withdraw a link request the Bank has not reviewed yet.",
+    description: "Withdraw a link request the bank has not reviewed yet.",
     fields: [{ name: "id", label: "Link request ID" }],
   },
   schedulePremiumCollections: {
@@ -224,13 +224,13 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
     fields: [{ name: "asOfDate", label: "Business date (today or earlier)", kind: "date" }],
   },
   retryPremiumCollection: {
-    label: "Retry a bounced EFT collection",
-    description: "Present a bounced installment to the Bank again, for example after the customer funds the account. At most three attempts.",
+    label: "Retry a returned EFT collection",
+    description: "Present a returned installment to the bank again after the customer funds the account (maximum three attempts).",
     fields: [{ name: "collectionId", label: "Collection ID" }],
   },
   requestBankMandate: {
     label: "Request debit mandate",
-    description: "Ask BankMSP to approve recurring premium collection from a verified account token.",
+    description: "Request partner bank approval for recurring EFT premium collection from a verified account.",
     fields: [{ name: "id", label: "Mandate ID" }, { name: "policyId", label: "Policy ID" }, { name: "accountReferenceId", label: "Account reference ID" }, { name: "expiryDate", label: "Mandate expiry", kind: "date" }],
   },
   reviewBankMandate: {
@@ -255,17 +255,17 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   },
   queuePremiumCollection: {
     label: "Queue scheduled collection",
-    description: "Create a durable on-ledger work item for a due active mandate.",
+    description: "Schedule a premium collection for an active debit mandate.",
     fields: [{ name: "id", label: "Collection ID" }, { name: "mandateId", label: "Mandate ID" }, { name: "dueDate", label: "Due date", kind: "date" }],
   },
   processPremiumCollection: {
     label: "Process scheduled EFT",
-    description: "Attempt the due debit. Fabric settles it or records an insufficient-funds bounce from the live balance.",
+    description: "Attempt the due debit. Processes settlement or records a return for insufficient funds based on the live balance.",
     fields: [{ name: "collectionId", label: "Collection ID" }, { name: "paymentId", label: "Payment ID" }, { name: "transferId", label: "Transfer ID" }, { name: "destinationAccountId", label: "Insurer destination account" }, { name: "periodEndDate", label: "Period ends", kind: "date" }, { name: "externalReferenceText", label: "Bank processing reference" }],
   },
   setBeneficiaries: {
     label: "Set beneficiaries",
-    description: "Replace the owned policy's designation. Shares are basis points and must total 10000.",
+    description: "Replace the owned policy's designation. Shares are basis points and must total 10000 (10000 = 100%, for example 5000 = 50%).",
     fields: [{ name: "policyId", label: "Policy ID" }, { name: "allocationsJson", label: "Allocations JSON", kind: "textarea", placeholder: '[{"beneficiaryId":"person-1","shareBps":10000}]' }],
   },
   submitBenefitRequest: {
@@ -285,7 +285,7 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   },
   confirmBenefitPayment: {
     label: "Confirm benefit payout",
-    description: "Record the Bank's simulated payment confirmation: debit the demo insurer balance and close the liability. Beneficiary credits and real bank transfers are outside this workflow.",
+    description: "Record partner bank payment confirmation to debit the insurer settlement account and settle the benefit obligation.",
     fields: [{ name: "id", label: "Benefit request ID" }, { name: "bankReferenceText", label: "Bank transfer reference" }],
   },
   createHospitalInvoice: {
@@ -337,12 +337,12 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   issueInvoicePrivacyCredential: {
     label: "Issue private invoice credential",
     description: "Anchor a salted Merkle root for a finalized invoice and retain the credential fields in the authorized private collection.",
-    fields: [{ name: "id", label: "Credential ID" }, { name: "invoiceId", label: "Finalized invoice ID" }, { name: "expiresAt", label: "Credential expiry (RFC3339)" }],
+    fields: [{ name: "id", label: "Credential ID" }, { name: "invoiceId", label: "Finalized invoice ID" }, { name: "expiresAt", label: "Credential expiry (UTC, YYYY-MM-DDTHH:MM:SSZ)" }],
   },
   issuePolicyPrivacyCredential: {
     label: "Issue private policy credential",
     description: "Anchor a salted Merkle root for an active policy without publishing the complete credential.",
-    fields: [{ name: "id", label: "Credential ID" }, { name: "policyId", label: "Active policy ID" }, { name: "expiresAt", label: "Credential expiry (RFC3339)" }],
+    fields: [{ name: "id", label: "Credential ID" }, { name: "policyId", label: "Active policy ID" }, { name: "expiresAt", label: "Credential expiry (UTC, YYYY-MM-DDTHH:MM:SSZ)" }],
   },
   revokeInvoicePrivacyCredential: {
     label: "Revoke invoice credential",
@@ -360,41 +360,41 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
     fields: [
       { name: "id", label: "Presentation ID" }, { name: "claimId", label: "Hospital-verified claim ID" },
       { name: "invoiceCredentialId", label: "Invoice credential ID" }, { name: "policyCredentialId", label: "Policy credential ID" },
-      { name: "challenge", label: "Unique challenge" }, { name: "expiresAt", label: "Presentation expiry (RFC3339)" },
+      { name: "challenge", label: "Unique challenge" }, { name: "expiresAt", label: "Presentation expiry (UTC, YYYY-MM-DDTHH:MM:SSZ)" },
     ],
   },
   publishEvidenceMerkleBatch: {
     label: "Anchor evidence Merkle batch",
-    description: "Canonicalize selected encrypted-evidence references, verify the computed SHA-256 root in chaincode, and publish one immutable batch commitment.",
+    description: "Canonicalize selected encrypted-evidence references, verify the computed SHA-256 root on the ledger, and publish one immutable batch commitment.",
     fields: [
       { name: "id", label: "Merkle batch ID", placeholder: "evidence-batch-1001" },
-      { name: "evidenceIdsJson", label: "Evidence IDs", kind: "textarea", placeholder: '["evidence-1001","evidence-1002"]', help: "IDs are sorted before hashing; each must already exist on Fabric." },
+      { name: "evidenceIdsJson", label: "Evidence IDs", kind: "textarea", placeholder: '["evidence-1001","evidence-1002"]', help: "IDs are sorted before hashing; each must already be registered on the ledger." },
     ],
   },
   assessClaimFraud: {
     label: "Generate fraud triage assessment",
-    description: "Run the transparent server-side rules engine and anchor its advisory result without changing claim status.",
+    description: "Run the automated risk triage rules and record an advisory score without changing claim status.",
     fields: [{ name: "assessmentId", label: "Assessment ID", placeholder: "fraud-1001" }, { name: "claimId", label: "Claim ID", placeholder: "claim-1001" }],
   },
   openClaimReview: {
     label: "Open distributed review",
-    description: "Snapshot assigned auditor subjects and quorum rules for an invoice-cross-checked claim.",
+    description: "Snapshot assigned auditor IDs and quorum rules for an invoice-cross-checked claim.",
     fields: [
       { name: "claimId", label: "Claim ID", placeholder: "claim-1001" },
       { name: "reviewId", label: "Review ID", placeholder: "review-1001" },
-      { name: "assignedAuditorIdsJson", label: "Assigned auditor IDs", kind: "textarea", help: "Immutable JSON array of Fabric certificate subject IDs." },
+      { name: "assignedAuditorIdsJson", label: "Assigned auditor IDs", kind: "textarea", help: "JSON array of assigned auditor IDs." },
       { name: "approvalThreshold", label: "Approval threshold" },
       { name: "rejectionThreshold", label: "Rejection threshold" },
-      { name: "deadline", label: "Review deadline (RFC3339)", placeholder: "2026-09-09T12:00:00Z" },
+      { name: "deadline", label: "Review deadline (UTC, YYYY-MM-DDTHH:MM:SSZ)", placeholder: "2026-09-09T12:00:00Z" },
     ],
   },
   publishOracleRegistrySnapshot: {
     label: "Publish Oracle registry snapshot",
     description: "Anchor the versioned registry root independently loaded by the assigned Oracle services.",
     fields: [
-      { name: "id", label: "Snapshot ID", placeholder: "registry-demo-v1" },
+      { name: "id", label: "Snapshot ID", placeholder: "e.g. registry-snapshot-v1" },
       { name: "version", label: "Snapshot version", placeholder: "1" },
-      { name: "rootHash", label: "Canonical registry root", help: "Must equal the independently computed worker snapshot root." },
+      { name: "rootHash", label: "Canonical registry root", help: "Must match the verification service's computed snapshot digest." },
       { name: "rulesVersion", label: "Rules version", placeholder: "rules-v1" },
       { name: "rulesHash", label: "Rules commitment" },
       { name: "recordCount", label: "Registry record count", placeholder: "3" },
@@ -402,17 +402,17 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   },
   requestOracleVerification: {
     label: "Request threshold Oracle verification",
-    description: "Bind the claim, registry, model, assigned certificate subjects, quorum, and commit/reveal deadlines.",
+    description: "Bind the claim, registry, risk model, assigned verification nodes, quorum, and commit/reveal deadlines.",
     fields: [
       { name: "requestId", label: "Oracle request ID", placeholder: "oracle-request-1001" },
       { name: "claimId", label: "Submitted claim ID", placeholder: "claim-1001" },
-      { name: "snapshotId", label: "Registry snapshot ID", placeholder: "registry-demo-v1" },
+      { name: "snapshotId", label: "Registry snapshot ID", placeholder: "e.g. registry-snapshot-v1" },
       { name: "modelVersion", label: "Model version", placeholder: "model-v1" },
       { name: "modelHash", label: "Model commitment" },
-      { name: "assignedOracleIdsJson", label: "Assigned Oracle certificate subjects", kind: "textarea", placeholder: '["oracle1","oracle2","oracle3"]' },
+      { name: "assignedOracleIdsJson", label: "Assigned Oracle nodes", kind: "textarea", placeholder: '["oracle1","oracle2","oracle3"]' },
       { name: "requiredConfirmations", label: "Required matching confirmations", placeholder: "2" },
-      { name: "commitDeadline", label: "Commit deadline (RFC3339)" },
-      { name: "revealDeadline", label: "Reveal deadline (RFC3339)" },
+      { name: "commitDeadline", label: "Commit deadline (UTC, YYYY-MM-DDTHH:MM:SSZ)" },
+      { name: "revealDeadline", label: "Reveal deadline (UTC, YYYY-MM-DDTHH:MM:SSZ)" },
     ],
   },
   finalizeOracleTimeout: {
@@ -422,14 +422,14 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
   },
   routeOracleFailureToReview: {
     label: "Route Oracle failure to auditors",
-    description: "Open the existing fixed-quorum four-auditor review after negative, conflicting, or timed-out Oracle verification.",
+    description: "Assign the claim to the four-auditor review panel after an unresolved or declined automated verification.",
     fields: [
       { name: "requestId", label: "Failed Oracle request ID" },
       { name: "reviewId", label: "Review ID" },
       { name: "assignedAuditorIdsJson", label: "Assigned auditor IDs", kind: "textarea" },
       { name: "approvalThreshold", label: "Approval threshold" },
       { name: "rejectionThreshold", label: "Rejection threshold" },
-      { name: "deadline", label: "Review deadline (RFC3339)" },
+      { name: "deadline", label: "Review deadline (UTC, YYYY-MM-DDTHH:MM:SSZ)" },
     ],
   },
   submitClaimAppeal: {
@@ -442,24 +442,24 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
       { name: "reasonText", label: "Appeal reason", kind: "textarea", help: "Hashed locally before submission." },
       { name: "descriptionText", label: "Appeal description", kind: "textarea", help: "A separate hash binds the complete explanation." },
       { name: "evidenceText", label: "Optional appeal evidence reference", kind: "textarea", help: "If supplied, only its hash is committed." },
-      { name: "proposedHospitalId", label: "Corrected hospital (blank keeps current)", kind: "select", options: ["", "hospital-demo", "hospital-2", "hospital-3", "hospital-4", "hospital-5"], help: "Changing this requires a finalized invoice from that contracted Hospital." },
-      { name: "proposedAmountMinor", label: "Corrected amount (minor BDT; 0 keeps current)", placeholder: "0" },
-      { name: "proposedIncidentDate", label: "Corrected incident date (blank keeps current)", placeholder: "2026-06-15" },
+      { name: "proposedHospitalId", label: "Corrected hospital (blank keeps current)", kind: "select", options: ["", "hospital-demo", "hospital-2", "hospital-3", "hospital-4", "hospital-5"], help: "Changing this requires a finalized invoice from that contracted hospital." },
+      { name: "proposedAmountMinor", label: "Corrected amount in BDT (0 keeps current)", kind: "money", placeholder: "0" },
+      { name: "proposedIncidentDate", label: "Corrected incident date (blank keeps current)", kind: "date" },
       { name: "proposedDescriptionText", label: "Corrected treatment description (blank keeps current)", kind: "textarea" },
-      { name: "proposedClinicalReferenceHash", label: "Correct registry lookup hash", placeholder: "64 hexadecimal characters", help: "A finalized Hospital invoice must use this exact registry reference." },
+      { name: "proposedClinicalReferenceHash", label: "Correct registry lookup hash", placeholder: "64 hexadecimal characters", help: "A finalized hospital invoice must use this exact registry reference." },
     ],
   },
   grantEvidenceAccess: {
     label: "Share encrypted evidence",
-    description: "Create a revocable, expiring, use-limited grant scoped to one Fabric organization, role, identity, and purpose.",
+    description: "Create a revocable, expiring, use-limited grant scoped to one partner organization, role, identity, and purpose.",
     fields: [
       { name: "id", label: "Grant ID", placeholder: "grant-1001" },
       { name: "evidenceId", label: "Evidence ID", placeholder: "evidence-1001" },
       { name: "granteeMsp", label: "Grantee organization", kind: "select", options: ["HospitalMSP", "AuditorMSP", "InsurerMSP"] },
       { name: "granteeRole", label: "Grantee role", kind: "select", options: ["hospitalOfficer", "auditor", "insurerAdmin"] },
-      { name: "granteeSubject", label: "Grantee certificate subject", placeholder: "auditor1", help: "Use * only when every identity in the selected organization role should qualify." },
+      { name: "granteeSubject", label: "Recipient staff ID", placeholder: "auditor1", help: "Use * only when every identity in the selected organization role should qualify." },
       { name: "purpose", label: "Permitted purpose", kind: "select", options: ["VERIFY", "AUDIT", "DOWNLOAD"] },
-      { name: "expiresAt", label: "Expiry (RFC3339)", placeholder: "2026-09-09T12:00:00Z" },
+      { name: "expiresAt", label: "Expiry (UTC, YYYY-MM-DDTHH:MM:SSZ)", placeholder: "2026-09-09T12:00:00Z" },
       { name: "maxAccesses", label: "Maximum retrievals", placeholder: "3" },
     ],
   },
@@ -490,21 +490,21 @@ export const workflowFormDefinitions: Record<WorkflowOperation, WorkflowFormDefi
       { name: "settlementId", label: "Settlement ID", placeholder: "settlement-1001" },
       { name: "claimId", label: "Claim ID", placeholder: "claim-1001" },
       { name: "sourceAccountId", label: "Insurer source account", placeholder: "bank-insurer-premium" },
-      { name: "destinationAccountId", label: "Claimant destination account", placeholder: "showcase-customer-account" },
+      { name: "destinationAccountId", label: "Claimant destination account", placeholder: "e.g. cust-acct-001" },
     ],
   },
   confirmPatientPayment: {
     label: "Confirm patient payment",
-    description: "Confirm a Bank-verified payment for a claim awaiting independent evidence.",
+    description: "Confirm a bank-verified payment for a claim awaiting independent payment proof.",
     fields: [{ name: "claimId", label: "Claim ID" }, { name: "claimVersion", label: "Claim version" }],
   },
   confirmSettlement: {
     label: "Confirm settlement",
-    description: "Execute the authorized BDT payout atomically between the simulated Bank accounts.",
+    description: "Execute the authorized BDT payout between the insurer and beneficiary bank accounts.",
     fields: [
       { name: "settlementId", label: "Settlement ID", placeholder: "settlement-1001" },
       { name: "transferId", label: "Transfer ID", placeholder: "payout-transfer-1001" },
-      { name: "bankReferenceText", label: "Bank transfer reference", placeholder: "EFT or transaction reference", help: "Hashed locally; the external bank reference is not exposed on-chain." },
+      { name: "bankReferenceText", label: "Bank transfer reference", placeholder: "EFT or transaction reference", help: "Hashed locally; the external bank reference is kept confidential." },
     ],
   },
 };
@@ -598,7 +598,7 @@ export function createWorkflowFormValues(
     revokeEvidenceAccess: { grantId: "" },
     finalizeExpiredReview: { reviewId: "" },
     recordAuditorDecision: { reviewId: "", decisionId: generatedId("decision", idFactory), outcome: "APPROVE", reasonText: "" },
-    authorizeSettlement: { settlementId: generatedId("settlement", idFactory), claimId: "", sourceAccountId: "bank-insurer-premium", destinationAccountId: "showcase-customer-account" },
+    authorizeSettlement: { settlementId: generatedId("settlement", idFactory), claimId: "", sourceAccountId: "bank-insurer-premium", destinationAccountId: "" },
     confirmPatientPayment: { claimId: "", claimVersion: "" },
     confirmSettlement: { settlementId: "", transferId: generatedId("payout-transfer", idFactory), bankReferenceText: "" },
   };
@@ -684,35 +684,35 @@ export async function buildWorkflowCommand(
       const reference = required(values, "episodeReference", "Hospital episode reference");
       const invoiceNumber = values.service === "DIAGNOSTIC" && /^[A-Za-z0-9][A-Za-z0-9./_-]{0,63}$/.test(reference) ? reference : undefined;
       command = { operation, episodeReferenceHash: await hashText(reference), ...(invoiceNumber && { invoiceNumber }),
-        expectedRevision: Number(required(values, "expectedRevision", "Revision")), patientReferenceHash: await memberDigest("patientReference", "Insurance member ID"),
+        expectedRevision: nonNegativeInteger(values, "expectedRevision", "Revision"), patientReferenceHash: await memberDigest("patientReference", "Insurance member ID"),
         service: values.service, admissionDate: values.admissionDate, dischargeDate: values.dischargeDate, serviceDate: values.serviceDate ?? "",
         billMinor: bdtToMinor(required(values, "billBdt", "Bill")), invoiceDate: values.invoiceDate ?? "", diagnosisCode: values.diagnosisCode ?? "" };
       break;
     }
     case "configureMedicalRules":
       command = { operation, packageId: values.packageId, service: values.service, sublimit: bdtToMinor(required(values, "sublimit", "Sublimit")),
-        deductibleBps: Number(required(values, "deductibleBps", "Deductible")), deductibleCap: values.deductibleCap === "0" ? 0 : bdtToMinor(required(values, "deductibleCap", "Deductible cap")),
-        shareBps: Number(required(values, "shareBps", "Insurer share")), waitingDays: Number(required(values, "waitingDays", "Waiting days")),
-        filingDays: Number(required(values, "filingDays", "Filing days")), evidenceRequired: values.evidenceRequired === "Yes" };
+        deductibleBps: nonNegativeInteger(values, "deductibleBps", "Deductible"), deductibleCap: nonNegativeBdtToMinor(required(values, "deductibleCap", "Deductible cap")),
+        shareBps: nonNegativeInteger(values, "shareBps", "Insurer share"), waitingDays: nonNegativeInteger(values, "waitingDays", "Waiting days"),
+        filingDays: positiveInteger(values, "filingDays", "Filing days"), evidenceRequired: values.evidenceRequired === "Yes" };
       break;
     case "acquireMedicalPolicy":
       if (!values.packageId?.trim()) throw new Error("Choose a medical package first.");
-      if (!values.acceptedTermsHash?.trim()) throw new Error("Read the terms and tick \"I accept these published terms\" before buying.");
+      if (!values.acceptedTermsHash?.trim()) throw new Error("Read the terms and check \"I accept these published terms\" before buying.");
       command = { operation, id: values.id, packageId: values.packageId, startDate: values.startDate, endDate: values.endDate, acceptedTermsHash: values.acceptedTermsHash };
       break;
     case "verifyMedicalAssociation":
-      command = { operation, episodeId: values.episodeId, revision: Number(values.revision), beneficiaryId: values.beneficiaryId,
+      command = { operation, episodeId: values.episodeId, revision: positiveInteger(values, "revision", "Episode revision"), beneficiaryId: values.beneficiaryId,
         decisionBasisHash: await digest("decisionBasis", "Decision basis reference"), verified: values.associationDecision === "VERIFY" };
       break;
     case "registerMedicalOracleBenchmark":
-      command = { operation, hospitalId: values.hospitalId, service: values.service, minimum: values.minimum === "0" ? 0 : bdtToMinor(required(values, "minimum", "Expected minimum")),
+      command = { operation, hospitalId: values.hospitalId, service: values.service, minimum: nonNegativeBdtToMinor(required(values, "minimum", "Expected minimum")),
         maximum: bdtToMinor(required(values, "maximum", "Expected maximum")), licenseStatus: values.licenseStatus,
         sourceHash: await digest("sourceReference", "Benchmark source reference") };
       break;
     case "createPartnerAgreement":
       command = {
         operation, id: required(values, "id", "Agreement ID"), partnerType: required(values, "partnerType", "Partner type"),
-        partnerId: required(values, "partnerId", "Partner subject ID"), name: required(values, "name", "Organization name"),
+        partnerId: required(values, "partnerId", "Partner ID"), name: required(values, "name", "Organization name"),
         location: values.location?.trim() ?? "", tier: values.tier?.trim() ?? "",
         accessScope: required(values, "accessScope", "Access scope"), effectiveDate: required(values, "effectiveDate", "Effective date"),
         expiryDate: required(values, "expiryDate", "Expiry date"),
@@ -763,7 +763,7 @@ export async function buildWorkflowCommand(
         operation,
         id: required(values, "id", "Policy ID"),
         packageId: required(values, "packageId", "Package ID"),
-        policyholderId: required(values, "policyholderId", "Policyholder subject ID"),
+        policyholderId: required(values, "policyholderId", "Policyholder member ID"),
         startDate: required(values, "startDate", "Coverage start date"),
         endDate: required(values, "endDate", "Coverage end date"),
       };
@@ -785,7 +785,7 @@ export async function buildWorkflowCommand(
       command = { operation, newId: required(values, "newId", "New policy ID"), existingId: required(values, "existingId", "Existing policy ID"), newEndDate: required(values, "newEndDate", "New coverage end") };
       break;
     case "openBankAccount":
-      command = { operation, id: required(values, "id", "Account reference ID"), bankId: required(values, "bankId", "Contracted Bank ID"), ownerId: required(values, "ownerId", "Account owner subject ID"), accountType: required(values, "accountType", "Account type"), accountLabel: required(values, "accountLabel", "Account label"), maskedAccount: required(values, "maskedAccount", "Masked account number"), accountTokenHash: await digest("accountTokenText", "Bank-vault token"), openingBalanceMinor: nonNegativeBdtToMinor(values.openingBalanceBdt || "0") };
+      command = { operation, id: required(values, "id", "Account reference ID"), bankId: required(values, "bankId", "Contracted Bank ID"), ownerId: required(values, "ownerId", "Account owner ID"), accountType: required(values, "accountType", "Account type"), accountLabel: required(values, "accountLabel", "Account label"), maskedAccount: required(values, "maskedAccount", "Masked account number"), accountTokenHash: await digest("accountTokenText", "Bank-vault token"), openingBalanceMinor: nonNegativeBdtToMinor(values.openingBalanceBdt || "0") };
       break;
     case "adjustBankAccountBalance":
       command = { operation, transferId: required(values, "transferId", "Transfer ID"), accountId: required(values, "accountId", "Account reference ID"), direction: required(values, "direction", "Direction"), amountMinor: bdtToMinor(required(values, "amountBdt", "Amount")), externalReferenceHash: await digest("externalReferenceText", "External adjustment reference") };
@@ -928,7 +928,7 @@ export async function buildWorkflowCommand(
         descriptionHash: await digest("descriptionText", "Appeal description"),
         evidenceHash: values.evidenceText?.trim() ? await hashText(values.evidenceText.trim()) : "",
         proposedHospitalId: values.proposedHospitalId?.trim() ?? "",
-        proposedAmountMinor: nonNegativeInteger(values, "proposedAmountMinor", "Corrected amount"),
+        proposedAmountMinor: nonNegativeBdtToMinor(values.proposedAmountMinor?.trim() || "0"),
         proposedIncidentDate: values.proposedIncidentDate?.trim() ?? "",
         proposedDescriptionHash: values.proposedDescriptionText?.trim() ? await hashText(values.proposedDescriptionText.trim()) : "",
         proposedClinicalReferenceHash: required(values, "proposedClinicalReferenceHash", "Correct registry lookup hash"),
@@ -941,7 +941,7 @@ export async function buildWorkflowCommand(
         evidenceId: required(values, "evidenceId", "Evidence ID"),
         granteeMsp: required(values, "granteeMsp", "Grantee organization"),
         granteeRole: required(values, "granteeRole", "Grantee role"),
-        granteeSubject: required(values, "granteeSubject", "Grantee certificate subject"),
+        granteeSubject: required(values, "granteeSubject", "Recipient staff ID"),
         purpose: required(values, "purpose", "Permitted purpose"),
         expiresAt: required(values, "expiresAt", "Expiry"),
         maxAccesses: positiveInteger(values, "maxAccesses", "Maximum retrievals"),
@@ -975,7 +975,7 @@ export async function buildWorkflowCommand(
       command = {
         operation,
         claimId: required(values, "claimId", "Claim ID"),
-        claimVersion: Number(required(values, "claimVersion", "Claim version")),
+        claimVersion: positiveInteger(values, "claimVersion", "Claim version"),
       };
       break;
     case "confirmSettlement":

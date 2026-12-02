@@ -8,7 +8,7 @@ const roles = {
   insurer: ["Insurer Administrator", "insurer"],
   hospital: ["Dhaka Central Medical Hospital", "hospital"],
   holder: ["Policyholder One", "policyholder"],
-  bank: ["Bangladesh Demo Commercial Bank", "bank"],
+  bank: ["Bangladesh Commercial Bank", "bank"],
   auditor1: ["Independent Auditor One", "auditor"],
   auditor2: ["Independent Auditor Two", "auditor"],
   auditor3: ["Independent Auditor Three", "auditor"],
@@ -166,7 +166,8 @@ test(journey, async ({ page }, info) => {
     const response = await pending;
     expect(response.ok(), await response.text()).toBe(true);
     const detail = await response.json();
-    await expect(reviewCard.getByText(`Claim version ${detail.claim.version} · ${detail.claim.status}`)).toBeVisible();
+    await expect(reviewCard.getByText(`Claim version ${detail.claim.version}`)).toBeVisible();
+    await expect(reviewCard.locator(`.status-${detail.claim.status.toLowerCase()}`).first()).toBeVisible();
     return detail;
   }
 
@@ -294,7 +295,7 @@ test(journey, async ({ page }, info) => {
         await login("insurer");
         await loadReview(claimId);
         await reviewAction("Open voting for 24 hours", 409);
-        await expect(reviewCard.getByRole("status")).toContainText(/confirm decryption/i);
+        await expect(reviewCard.getByRole("alert")).toContainText(/confirm decryption/i);
       }
     }
   }
@@ -399,7 +400,7 @@ test(journey, async ({ page }, info) => {
         await card.getByLabel(label, { exact: true }).fill(value);
       }
       await card.getByRole("button", { name: "Email OTP", exact: true }).click();
-      const code = card.locator(".evidenceWarning strong");
+      const code = card.locator(".statusSuccess strong");
       await expect(code).toHaveText(/^\d{6}$/);
       await card.getByLabel("Six-digit OTP", { exact: true }).fill((await code.textContent())!);
       await postFromButton(card.getByRole("button", { name: "Authorize premium", exact: true }), "/api/banking/premium-payment");
@@ -608,7 +609,7 @@ test(journey, async ({ page }, info) => {
         expect(voting.status).toBe("OPEN");
         await login("auditor1");
         await loadReview(claimId);
-        await reviewCard.getByLabel("Reason reference").fill("Synthetic sample vote before absence of quorum.");
+        await reviewCard.getByLabel("Decision notes").fill("Synthetic sample vote before absence of quorum.");
         await reviewAction("Record reasoned vote");
         await login("insurer");
         await after(voting.deadline);
@@ -696,7 +697,7 @@ test(journey, async ({ page }, info) => {
         await login(auditor);
         await loadReview(claimId);
         await reviewCard.getByLabel("Decision reason").selectOption("INSUFFICIENT_REQUIRED_EVIDENCE");
-        await reviewCard.getByLabel("Reason reference").fill("The itemization does not substantiate the out-of-range synthetic bill.");
+        await reviewCard.getByLabel("Decision notes").fill("The itemization does not substantiate the out-of-range synthetic bill.");
         const rejected = await reviewAction("Record reasoned vote");
         disputed = rejected.id;
       }
@@ -768,7 +769,7 @@ test(journey, async ({ page }, info) => {
       for (const auditor of panel.slice(0, 3)) {
         await login(auditor);
         await loadReview(claimId);
-        await reviewCard.getByLabel("Reason reference").fill("Verified corrected amount, decrypted evidence and issued terms.");
+        await reviewCard.getByLabel("Decision notes").fill("Verified corrected amount, decrypted evidence and issued terms.");
         await reviewAction("Record reasoned vote");
       }
       expect(await asset("claim", claimId)).toMatchObject({ version: 3, status: "APPROVED", amountMinor: payout });
@@ -790,7 +791,7 @@ test(journey, async ({ page }, info) => {
         await login(auditor);
         await loadReview(claimId);
         await expect(timeline.getByText(/Assigned auditors review and vote/)).toBeVisible();
-        await reviewCard.getByLabel("Reason reference").fill("The similar synthetic episode is a separate eligible visit.");
+        await reviewCard.getByLabel("Decision notes").fill("The similar synthetic episode is a separate eligible visit.");
         await reviewAction("Record reasoned vote");
       }
       await login("insurer");
@@ -933,7 +934,7 @@ test(journey, async ({ page }, info) => {
         await loadReview(claimId);
         await reviewCard.getByLabel("Investigation outcome").selectOption("DISMISSED");
         await reviewCard.getByLabel("Independent investigation reference").fill(reference);
-        const finding = await postFromButton(reviewCard.getByRole("button", { name: "Record research finding" }), "/api/medical/investigation");
+        const finding = await postFromButton(reviewCard.getByRole("button", { name: "Record investigation finding" }), "/api/medical/investigation");
         expect(finding).toMatchObject({ outcome: "DISMISSED", version: 1 });
         const restored = await page.request.post("/api/medical/investigation", { data });
         expect(restored.status(), await restored.text()).toBe(200);

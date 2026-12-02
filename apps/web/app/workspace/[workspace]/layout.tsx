@@ -36,9 +36,9 @@ export default async function RoleWorkspaceLayout({ children, params }: { childr
   const portalName = canonicalWorkspace === "hospital"
     ? account.displayName
     : canonicalWorkspace === "bank"
-      ? "Bangladesh Demo Commercial Bank"
+      ? "Bangladesh Commercial Bank"
       : "Block-Insure";
-  const portalMark = canonicalWorkspace === "hospital" ? "HC" : canonicalWorkspace === "bank" ? "DB" : "BI";
+  const portalMark = canonicalWorkspace === "hospital" ? "HC" : canonicalWorkspace === "bank" ? "BC" : "BI";
   const portalVariant = canonicalWorkspace === "hospital" || canonicalWorkspace === "bank" ? canonicalWorkspace : undefined;
 
   return (

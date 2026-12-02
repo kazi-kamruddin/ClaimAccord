@@ -23,6 +23,18 @@ export function ThemeToggle({ className }: { className?: string }) {
   const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+      root.classList.remove("light");
+      root.setAttribute("data-theme", "dark");
+      root.style.colorScheme = "dark";
+    } else {
+      root.classList.remove("dark");
+      root.classList.add("light");
+      root.setAttribute("data-theme", "light");
+      root.style.colorScheme = "light";
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     meta?.setAttribute("content", theme === "light" ? "#e6eee6" : "#040805");
   }, [theme]);
@@ -58,13 +70,13 @@ export function ThemeToggle({ className }: { className?: string }) {
       onClick={toggleTheme}
       aria-label={
         isDark
-          ? "Switch to light mode (Norway Sage)"
-          : "Switch to dark mode (Spruce Noir)"
+          ? "Switch to light mode"
+          : "Switch to dark mode"
       }
       title={
         isDark
-          ? "Switch to light mode (Norway Sage)"
-          : "Switch to dark mode (Spruce Noir)"
+          ? "Switch to light mode"
+          : "Switch to dark mode"
       }
     >
       {isDark ? (

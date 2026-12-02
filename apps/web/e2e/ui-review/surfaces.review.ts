@@ -313,7 +313,7 @@ async function review(page: Page, baseURL: string, surface: Surface, state: Stat
     await expect(page.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
   }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-  await expect(page.locator("html")).toHaveClass(theme);
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
 
   if (surface.name.endsWith("-overview")) {
     if (state === "loading") await expect(page.locator(".skeletonCard").first()).toBeVisible();

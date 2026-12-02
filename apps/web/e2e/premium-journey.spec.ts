@@ -10,7 +10,7 @@ import { openOperation, openPage, workspaceIdentity } from "./workspace-pages";
 // insufficient-funds bounce, funding, retry, and the ledger-date guard.
 const accounts = { insurer: "insurer-admin", holder: "policyholder-1", bank: "bank-officer" } as const;
 const paths = { insurer: "insurer", holder: "policyholder", bank: "bank" } as const;
-const headings = { insurer: "Insurer Administrator", holder: "Policyholder One", bank: "Bangladesh Demo Commercial Bank" } as const;
+const headings = { insurer: "Insurer Administrator", holder: "Policyholder One", bank: "Bangladesh Commercial Bank" } as const;
 // Staging runs the day before a demonstration. Its policies start tomorrow and
 // it stops once both mandates are approved, leaving one well-funded and one
 // under-funded first debit due on demonstration day.
@@ -161,7 +161,7 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
     await expect(card.getByLabel("Insurer account ID", { exact: true })).toHaveValue(id("insurer-premium"));
     await expect(card.getByLabel("Premium (BDT)", { exact: true })).toHaveValue("1250.00");
     await card.getByRole("button", { name: "Email OTP", exact: true }).click();
-    await expect(card.locator(".evidenceWarning strong")).toHaveText(/^\d{6}$/);
+    await expect(card.locator(".statusSuccess strong")).toHaveText(/^\d{6}$/);
     const result = await clickAndWait(card.getByRole("button", { name: "Authorize premium", exact: true }), "/api/banking/premium-payment");
     expect(result).toMatchObject({ status: "SETTLED", method: "OTP", amountMinor: 125_000 });
     expect(await asset("policy", policies.otp)).toMatchObject({ status: "ACTIVE", coverStartDate: start, paidThroughDate: day(29, start), nextPremiumDueDate: day(30, start) });
@@ -226,7 +226,7 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
     const bounced = (await assets<{ id: string; policyId: string }>("collection")).find((row) => row.policyId === policies.poor)!;
     await login("bank");
     await openPage(page, "collections");
-    const item = desk.locator(".queueItem").filter({ hasText: masked("poor") }).filter({ hasText: "bounced" });
+    const item = desk.locator(".queueItem").filter({ hasText: masked("poor") }).filter({ hasText: /Returned|bounced/i });
     await item.getByLabel("Deposit (BDT)").fill("1,250.00");
     await clickAndWait(item.getByRole("button", { name: "Record customer deposit" }), "/api/workflows");
     await login("insurer");

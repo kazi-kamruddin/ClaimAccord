@@ -6,6 +6,7 @@ import { BentoCard } from "./ui/surfaces";
 import type { FabricRole } from "@/lib/fabric/config";
 import { formatBdt } from "@/lib/money";
 import type { PublishedMedicalOffer } from "@/lib/fabric/medical";
+import { formatEnumLabel, organizationLabel } from "@/lib/ui/labels";
 import type { WorkflowCommand, WorkflowOperation } from "@/lib/workflows/commands";
 import {
   applyCommandPreset,
@@ -150,7 +151,9 @@ function GuidedWorkflowFormBody({
   const [formError, setFormError] = useState("");
   const errorRef = useRef<HTMLParagraphElement | null>(null);
   const [offers, setOffers] = useState<PublishedMedicalOffer[]>([]);
-  const [payoutNote, setPayoutNote] = useState("");
+  const [loadingOffers, setLoadingOffers] = useState(false);
+  const [loadingPayouts, setLoadingPayouts] = useState(false);
+  const [payoutNote, setPayoutNote] = useState<{ error: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (formError && errorRef.current) {
@@ -176,14 +179,15 @@ function GuidedWorkflowFormBody({
     setOperation(nextOperation);
     setValues(createWorkflowFormValues(nextOperation));
     setFormError("");
-    setPayoutNote("");
+    setPayoutNote(null);
   }
 
   // Fills the payout accounts for the entered claim: the claimant's verified
   // account and the Insurer's claims reserve at one of the policy's Banks.
   async function findPayoutAccounts(automatic = false) {
     setFormError("");
-    setPayoutNote("");
+    setPayoutNote(null);
+    setLoadingPayouts(true);
     try {
       const claim = values.claimId?.trim();
       if (!claim) throw new Error("Enter the claim ID first.");
@@ -193,11 +197,13 @@ function GuidedWorkflowFormBody({
         destination: { id: string; accountLabel: string; maskedAccount: string } };
       if (!response.ok || !result?.source) throw new Error(result?.message ?? "Payout accounts could not be found.");
       setValues(current => ({ ...current, sourceAccountId: result.source.id, destinationAccountId: result.destination.id }));
-      setPayoutNote(`Pays from ${result.source.accountLabel} ${result.source.maskedAccount} (balance ${formatBdt(result.source.balanceMinor)}) to the claimant's ${result.destination.accountLabel} ${result.destination.maskedAccount}.`);
+      setPayoutNote({ error: false, text: `Pays from ${result.source.accountLabel} ${result.source.maskedAccount} (balance ${formatBdt(result.source.balanceMinor)}) to the claimant's ${result.destination.accountLabel} ${result.destination.maskedAccount}.` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Payout accounts could not be found.";
-      if (automatic) setPayoutNote(`${message} Enter the accounts manually.`);
+      if (automatic) setPayoutNote({ error: true, text: `${message} Enter the accounts manually.` });
       else setFormError(message);
+    } finally {
+      setLoadingPayouts(false);
     }
   }
 
@@ -211,18 +217,33 @@ function GuidedWorkflowFormBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function loadOffers() {
+  async function loadOffers(quietEmpty = false) {
+    setLoadingOffers(true);
     try {
       setFormError("");
       const response = await fetch("/api/medical/offers", { cache: "no-store" });
       if (!response.ok) throw new Error("Published medical offers are unavailable.");
       const result = await response.json() as { offers: PublishedMedicalOffer[] };
       setOffers(result.offers);
-      if (!result.offers.length) setFormError("No medical packages have been published.");
+      if (!result.offers.length && !quietEmpty) setFormError("No medical packages have been published.");
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not load medical offers.");
+      if (!quietEmpty) setFormError(error instanceof Error ? error.message : "Could not load medical offers.");
+    } finally {
+      setLoadingOffers(false);
     }
   }
+
+  useEffect(() => {
+    if (operation !== "acquireMedicalPolicy") return;
+    let active = true;
+    void fetch("/api/medical/offers", { cache: "no-store" })
+      .then(async (response) => (response.ok ? response.json() as Promise<{ offers: PublishedMedicalOffer[] }> : null))
+      .then((result) => {
+        if (active && result?.offers) setOffers(result.offers);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [operation]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -241,9 +262,10 @@ function GuidedWorkflowFormBody({
         <p className="cardNote">Credentials are issued automatically when an invoice is finalized. Voiding that invoice revokes its automatic credential.</p>
         <label className="checkboxLabel"><input type="checkbox" checked={maintenance} onChange={(event) => { setMaintenance(event.target.checked); selectOperation("createHospitalInvoice"); }} />Show issuer maintenance actions</label>
       </details>}
-      {operations.length > 1 && <label>Action
+      {operations.length > 1 && <label className="guidedActionPicker">Action
         <select
           aria-label="Workflow action"
+          disabled={busy}
           value={operation}
           onChange={(event) => selectOperation(event.target.value as WorkflowOperation)}
         >
@@ -262,19 +284,19 @@ function GuidedWorkflowFormBody({
       </label>}
       <p className="cardNote workflowDescription">{definition.description}</p>
       {operation === "acquireMedicalPolicy" && <div className="guidedForm">
-        <button type="button" className="secondary button" onClick={loadOffers}>Load published packages</button>
-        <label>Medical package<select value={values.packageId ?? ""} onChange={(event) => {
+        <button type="button" className="secondary button" disabled={busy || loadingOffers} aria-busy={loadingOffers} onClick={() => void loadOffers(false)}>{loadingOffers ? "Loading packages…" : "Load published packages"}</button>
+        <label>Medical package<select disabled={busy || loadingOffers} value={values.packageId ?? ""} onChange={(event) => {
           setValues(current => ({ ...current, packageId: event.target.value, acceptedTermsHash: "" }));
         }}><option value="">Select a package</option>
           {offers.map(offer => <option key={offer.id} value={offer.id}>{offer.name}</option>)}
         </select></label>
         {selectedOffer && <div className="wideField medicalSubpanel">
           <p>{formatBdt(selectedOffer.premiumMinor)} per 30-day period, due at the start of each period. The start date can be today or up to 60 days ahead, and the term is at most one year. Cover is never backdated: it begins on the start date, or on the payment date if the first premium is paid later.</p>
-          <p>An installment still unpaid 15 days after its due date lapses the policy. Missed installments cannot be paid afterwards; only reinstatement by the Insurer, with a new installment from that day, restores cover, and the lapse gap stays uncovered. Only paid dates qualify.</p>
+          <p>An installment still unpaid 15 days after its due date lapses the policy. Missed installments cannot be paid afterwards; only reinstatement by the insurer, with a new installment from that day, restores cover, and the lapse gap stays uncovered. Only paid dates qualify.</p>
           <p>{selectedOffer.rules.service} is covered. Other service categories are excluded. Service sublimit {formatBdt(selectedOffer.rules.serviceSublimitMinor)}, deductible {selectedOffer.rules.deductibleBps / 100}% capped at {formatBdt(selectedOffer.rules.deductibleCapMinor)}, insurer share {selectedOffer.rules.insurerShareBps / 100}%, overall limit {formatBdt(selectedOffer.coverageLimitMinor)}.</p>
           <p>{selectedOffer.rules.waitingDays > 0
             ? `The hospital stay must begin at least ${selectedOffer.rules.waitingDays} days after cover starts, and again after any reinstatement;`
-            : "There is no waiting period: a stay that begins on or after the day cover starts qualifies;"} a stay that began before cover is excluded. File within {selectedOffer.rules.filingDays} days of service, Asia/Dhaka. {selectedOffer.rules.evidenceRequired ? "Upload supporting invoice evidence." : "A complete verified episode can support routine processing."} Each monetary adjustment rounds down to the minor unit.</p>
+            : "There is no waiting period: a stay that begins on or after the day cover starts qualifies;"} a stay that began before cover is excluded. File within {selectedOffer.rules.filingDays} days of service (Bangladesh Standard Time). {selectedOffer.rules.evidenceRequired ? "Upload supporting invoice evidence." : "A complete verified episode supports routine processing."} Monetary amounts round down to whole poisha.</p>
           {Number.isFinite(termDays) && termDays > 1 && <p>{Math.ceil(termDays / 30)} installments for the dates selected below. The first is due on {values.startDate}, then every 30 days through the final coverage period.</p>}
           <p>Example: a {formatBdt(exampleBillMinor)} bill yields {formatBdt(exampleEligible)} eligible, {formatBdt(exampleDeductible)} deductible and {formatBdt(exampleShare)} insurer share. With the full policy limit still available, {formatBdt(examplePayable)} is payable.</p>
           <label className="checkboxLabel"><input type="checkbox" checked={values.acceptedTermsHash === selectedOffer.rules.termsHash} onChange={(event) => {
@@ -290,15 +312,34 @@ function GuidedWorkflowFormBody({
               {field.kind === "select" ? (
                 <Select
                   name={field.name}
+                  disabled={busy}
                   value={values[field.name] ?? ""}
                   aria-describedby={helpId}
                   onChange={(event) => setValues((current) => ({ ...current, [field.name]: event.target.value }))}
                 >
-                  {field.options?.map((option) => <option key={option}>{option}</option>)}
+                  {field.options?.map((option) => (
+                    <option key={option} value={option}>
+                      {option === ""
+                        ? "Keep current value"
+                        : option === "hospital-demo" ? "Dhaka Central Medical Hospital"
+                        : option === "hospital-2" ? "Chattogram Metropolitan Hospital"
+                        : option === "hospital-3" ? "Rajshahi Community Hospital"
+                        : option === "hospital-4" ? "Khulna Riverside Hospital"
+                        : option === "hospital-5" ? "Sylhet Valley Hospital"
+                        : option === "hospitalOfficer" ? "Hospital billing officer"
+                        : option === "auditor" ? "Independent auditor"
+                        : option === "insurerAdmin" ? "Insurer administrator"
+                        : /^(InsurerMSP|HospitalMSP|BankMSP|AuditorMSP|OracleMSP)$/.test(option) ? organizationLabel(option)
+                        : /^[A-Z_]+$/.test(option) ? formatEnumLabel(option)
+                        : option}
+                    </option>
+                  ))}
                 </Select>
               ) : field.kind === "textarea" ? (
                 <Textarea
                   name={field.name}
+                  className={field.name.endsWith("Json") ? "monoJson" : undefined}
+                  disabled={busy}
                   value={values[field.name] ?? ""}
                   placeholder={field.placeholder}
                   aria-describedby={helpId}
@@ -309,6 +350,7 @@ function GuidedWorkflowFormBody({
               ) : (
                 <Input
                   name={field.name}
+                  disabled={busy}
                   value={values[field.name] ?? ""}
                   type={field.kind === "date" ? "date" : "text"}
                   inputMode={field.kind === "money" ? "decimal" : undefined}
@@ -324,8 +366,8 @@ function GuidedWorkflowFormBody({
           );
         })}
         {operation === "authorizeSettlement" && <div className="wideField medicalButtonGroup">
-          <button type="button" className="secondary button" onClick={() => void findPayoutAccounts()}>Find payout accounts</button>
-          {payoutNote && <p className="cardNote" role="status">{payoutNote}</p>}
+          <button type="button" className="secondary button" disabled={busy || loadingPayouts} aria-busy={loadingPayouts} onClick={() => void findPayoutAccounts()}>{loadingPayouts ? "Finding payout accounts…" : "Find payout accounts"}</button>
+          {payoutNote && <p className={payoutNote.error ? "evidenceWarning" : "cardNote"} role="status">{payoutNote.text}</p>}
         </div>}
         {formError && <p ref={errorRef} tabIndex={-1} className="formError" role="alert">{formError}</p>}
         <Button tone="primary" className="primary button guidedSubmit" disabled={busy} aria-busy={busy} type="submit">
