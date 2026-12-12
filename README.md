@@ -87,11 +87,15 @@ through Fabric Gateway; browsers never hold Fabric private keys.
 ## Getting started
 
 Use the [scenario cookbook](docs/scenario-cookbook.md) for the retained R2
-demonstration. From the repository root, with the retained artifacts and a
-production build prepared offline, start the stack.
+demonstration. From the repository root, with Docker Desktop running, the
+retained artifacts in place, and a production `.next/standalone` build prepared
+offline, verify preflight, start the stack, and top up Hospital 2 history:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Start
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-lite-preflight.ps1 -R2Demo
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Start
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Status
+node benchmarks/ml-v2/demo-history/import.mjs --top-up
 ```
 
 Open `http://127.0.0.1:3219/workspace`. The supervisor starts the retained

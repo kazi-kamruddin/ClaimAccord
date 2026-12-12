@@ -70,3 +70,40 @@ converge after changing peer sets. Check the live peer clock and confirm
 the profile's committed sequence. Stop the selected step if its floor is
 not available. The `pre-r2` archive preserves the six ledgers and scoped
 app state. Existing credentials stay in their original stores.
+
+## Optional Low-Memory Demonstration Profile (600 MiB)
+
+For demonstrations on an 8 GB host where screen recording, Docker containers, three Oracle workers, seven source adapters, and Playwright browser contexts run simultaneously, an opt-in `low-memory` (`LowMemory`) operational profile is available while keeping `standard` (`700 MiB`) as the default.
+
+> **Experimental Operational Setting:** The `600 MiB` business-write floor is an optional operational adjustment for resource-constrained demonstrations and requires live validation with the active screen recorder. All historical thesis benchmark results and pre-existing measurements above were collected under the standard `700 MiB` threshold.
+
+| Setting | Standard (default) | Low-memory (opt-in) |
+| --- | ---: | ---: |
+| Lifecycle / readback floor | `500 MiB` | `500 MiB` |
+| Business-write floor | `700 MiB` | `600 MiB` |
+| Screenshot readiness floor | `900 MiB` | `900 MiB` |
+| Recommended warmed headroom | `1,000 MiB` | `1,000 MiB` |
+| Recommended pre-start headroom | `2,700 MiB` | `2,700 MiB` |
+
+The configuration allowlist permits only `standard` (`700 MiB`) and `low-memory` (`600 MiB`). Invalid profile names and arbitrary threshold overrides are rejected across the PowerShell supervisors, preflight script, Next.js Gateway, Oracle workers, signed-source publishers, history importer, and Playwright walkthrough runner.
+
+### Activation, Status, History Top-Up & Walkthrough Commands
+
+```powershell
+# Preflight with explicit LowMemory expectation
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-lite-preflight.ps1 -R2Demo -MemoryProfile LowMemory
+
+# Start with onboarding (persists LowMemory for the run; survives post-onboarding restart & RestartWorker)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Start -Onboarding -MemoryProfile LowMemory
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Status
+
+# Reclaim CA memory while preserving the LowMemory profile
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Stop
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Start -MemoryProfile LowMemory
+
+# Daily Hospital-2 history top-up with matching 600 MiB check
+node benchmarks/ml-v2/demo-history/import.mjs --top-up --memory-profile low-memory
+
+# Automated walkthrough (rehearsal or presentation) under low-memory profile
+npm --prefix apps/web run demo:walkthrough -- --profile=rehearsal --pace=presentation --memory-profile=low-memory --mode=full
+```

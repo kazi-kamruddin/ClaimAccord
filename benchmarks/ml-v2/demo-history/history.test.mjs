@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { e4ThresholdUnits, evaluatorE4Hash } from "../../../services/oracle-worker/src/v3/release.mjs";
-import { validateGate, writeMissing } from "./import.mjs";
+import { assertMemory, parseImportArgs, validateGate, writeMissing } from "./import.mjs";
 import { addDays, benignSiteRecords, generatorIdentities, hashRows, ledgerDate,
   missingEpisodes, parameters, planHistory, preregisterCases, sha256 } from "./plan.mjs";
 
@@ -79,4 +79,28 @@ test("the post-result decision preserves the control and still requires both ord
   gate.after[0].ood = false;
   gate.after[1].riskScoreUnits = e4ThresholdUnits;
   assert.throws(() => validateGate(gate, manifestBytes, manifest, acceptance), /post-result owner decision/);
+});
+
+test("history importer enforces standard (700 MiB) and low-memory (600 MiB) CLI profiles and boundaries", () => {
+  const defaultArgs = parseImportArgs(["--top-up"], {});
+  assert.equal(defaultArgs.topUp, true);
+  assert.equal(defaultArgs.memoryProfile.id, "standard");
+  assert.equal(defaultArgs.memoryProfile.writeMemoryFloorMiB, 700);
+
+  const lowArgs = parseImportArgs(["--top-up", "--memory-profile", "low-memory"], {});
+  assert.equal(lowArgs.topUp, true);
+  assert.equal(lowArgs.memoryProfile.id, "low-memory");
+  assert.equal(lowArgs.memoryProfile.writeMemoryFloorMiB, 600);
+
+  const lowEqArgs = parseImportArgs(["--memory-profile=LowMemory"], {});
+  assert.equal(lowEqArgs.memoryProfile.id, "low-memory");
+
+  assert.throws(() => parseImportArgs(["--memory-profile", "500"], {}), /Invalid memory profile/);
+  assert.throws(() => parseImportArgs(["--memory-profile"], {}), /--memory-profile.*argument missing|Missing value for --memory-profile/);
+
+  const MIB = 1024 * 1024;
+  assert.throws(() => assertMemory(() => 699 * MIB, defaultArgs.memoryProfile), /History import stopped below the 700 MiB write floor \(profile: standard; 699 MiB available\)/);
+  assert.doesNotThrow(() => assertMemory(() => 700 * MIB, defaultArgs.memoryProfile));
+  assert.throws(() => assertMemory(() => 599 * MIB, lowArgs.memoryProfile), /History import stopped below the 600 MiB write floor \(profile: low-memory; 599 MiB available\)/);
+  assert.doesNotThrow(() => assertMemory(() => 600 * MIB, lowArgs.memoryProfile));
 });

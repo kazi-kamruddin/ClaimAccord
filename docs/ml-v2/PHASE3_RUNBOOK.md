@@ -43,10 +43,12 @@ node benchmarks/ml-v2/demo-history/import.mjs
 node benchmarks/ml-v2/demo-history/recheck.mjs
 ```
 
-Before each later rehearsal, start and check the stack, then run the top-up before opening new claims. The daily top-up adds only missing past dates from the same pinned stream. Import and top-up use the normal hospital2 Gateway identity and require at least 700 MiB available.
+Before each later rehearsal, start and check the stack, then run the top-up before opening new claims. The daily top-up adds only missing past dates from the same pinned stream. Import and top-up use the normal hospital2 Gateway identity and require at least `700 MiB` available in `standard` mode (or `600 MiB` when `--memory-profile low-memory` / `FABRIC_MEMORY_PROFILE=low-memory` is explicitly selected).
 
 ```powershell
 node benchmarks/ml-v2/demo-history/import.mjs --top-up
+# Optional low-memory mode:
+# node benchmarks/ml-v2/demo-history/import.mjs --top-up --memory-profile low-memory
 ```
 
 The offline next-day trial tested up to ten additional diagnostic claims at the observed baseline. Both ordinary cases stayed in distribution in that sweep. Treat ten as the tested upper count for that date and fixture set. Same-day episodes are excluded from each other's priors and enter the next day's history, so retest unusual bursts before relying on that guidance.

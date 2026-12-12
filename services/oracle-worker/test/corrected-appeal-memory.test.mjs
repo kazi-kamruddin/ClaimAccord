@@ -84,3 +84,69 @@ test("worker shutdown ends a delayed submission", async () => {
   assert.equal(await worker.run({ stopping: () => true }), null);
   assert.deepEqual(worker.submitted, []);
 });
+
+test("low-memory profile allows recovery at 650 MiB while keeping deadline & shutdown protections", async () => {
+  let clock = 0;
+  const refusals = [];
+  const submitted = [];
+  const contract = {
+    newProposal: () => ({
+      endorse: async () => ({
+        submit: async () => {
+          submitted.push(clock);
+          return {
+            async getStatus() { return { successful: true, transactionId: "synthetic-low", blockNumber: 2n, code: 0 }; },
+            getResult() { return "committed"; },
+          };
+        },
+      }),
+    }),
+  };
+  const submit = bindOracleSubmissionDeadline((tx, ...args) =>
+    submitGuardedOracleTransaction(
+      contract,
+      tx,
+      args,
+      row => { if (row.refusal === "MEMORY_GUARD") refusals.push(row); },
+      () => (clock < 4_000 ? 550 : 650) * MiB,
+      { memoryProfile: "low-memory" },
+    ),
+    request,
+  );
+  const res = await withBoundedRetry(() => submit("SubmitOracleCommitmentV3", request.id), {
+    attempts: 5,
+    baseDelayMs: 500,
+    maximumDelayMs: 5_000,
+    now: () => clock,
+    delay: async ms => { clock += ms; },
+  });
+  assert.equal(res, "committed");
+  assert.equal(refusals.length > 0, true);
+  assert.equal(refusals[0].requiredMiB, 600);
+  assert.equal(refusals[0].memoryProfile, "low-memory");
+  assert.equal(submitted.length, 1);
+
+  // Under persistent 599 MiB pressure, submission never fires past deadline margin.
+  let stuckClock = 0;
+  const stuckSubmitted = [];
+  const stuckSubmit = bindOracleSubmissionDeadline((tx, ...args) =>
+    submitGuardedOracleTransaction(
+      { newProposal: () => ({ endorse: async () => ({ submit: async () => { stuckSubmitted.push(stuckClock); return {}; } }) }) },
+      tx,
+      args,
+      () => {},
+      () => 599 * MiB,
+      { memoryProfile: "low-memory" },
+    ),
+    request,
+  );
+  const stuckRes = await withBoundedRetry(() => stuckSubmit("SubmitOracleCommitmentV3", request.id), {
+    attempts: 5,
+    baseDelayMs: 500,
+    maximumDelayMs: 5_000,
+    now: () => stuckClock,
+    delay: async ms => { stuckClock += ms; },
+  });
+  assert.equal(stuckRes, null);
+  assert.equal(stuckSubmitted.length, 0);
+});

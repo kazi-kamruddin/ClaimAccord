@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { resolveMemoryProfileFromEnv } from "../../../scripts/lib/memory-profile.mjs";
 import { createFeed, recordProof, signBody, signRecord } from "./feed.mjs";
 import { fixture } from "./fixtures/generate.mjs";
 import { verifyOracleV3Feed } from "./feed-v3.mjs";
@@ -61,7 +62,7 @@ function send(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
-function handleRequests({ store, v3Store, issuerId, privateKey, subjects, publication, v3Publication, paymentPublication }) {
+function handleRequests({ store, v3Store, issuerId, privateKey, subjects, publication, v3Publication, paymentPublication, memoryProfile }) {
   async function chooseFeed(feedStore, response, rawVersion) {
     if (rawVersion === null || rawVersion === "latest") {
       const latest = await feedStore.latest(issuerId);
@@ -85,11 +86,19 @@ function handleRequests({ store, v3Store, issuerId, privateKey, subjects, public
     const url = new URL(request.url, "http://127.0.0.1");
     if (request.method === "GET" && url.pathname === "/v3/health" && v3Store) {
       const feedVersion = await v3Store.latestVersion(issuerId);
-      return send(response, 200, { status: "ONLINE", feedVersion });
+      return send(response, 200, {
+        status: "ONLINE",
+        feedVersion,
+        ...(memoryProfile ? { memoryProfile: memoryProfile.id, writeMemoryFloorMiB: memoryProfile.writeMemoryFloorMiB } : {}),
+      });
     }
     if (store && request.method === "GET" && url.pathname === "/health") {
       const feedVersion = await store.latestVersion(issuerId);
-      return send(response, feedVersion ? 200 : 503, { status: feedVersion ? "ONLINE" : "UNAVAILABLE", feedVersion });
+      return send(response, feedVersion ? 200 : 503, {
+        status: feedVersion ? "ONLINE" : "UNAVAILABLE",
+        feedVersion,
+        ...(memoryProfile ? { memoryProfile: memoryProfile.id, writeMemoryFloorMiB: memoryProfile.writeMemoryFloorMiB } : {}),
+      });
     }
     const publisher = url.pathname === "/publish-medical" ? publication :
       url.pathname === "/v3/publish-medical" ? v3Publication :
@@ -103,7 +112,19 @@ function handleRequests({ store, v3Store, issuerId, privateKey, subjects, public
         return send(response, 400, { code: "INVALID_CLAIM" });
       }
       try { return send(response, 200, await publisher.publish(body)); }
-      catch (error) { return send(response, 409, { code: error.sourceCode ?? "MEDICAL_SOURCE_UNAVAILABLE" }); }
+      catch (error) {
+        return send(response, 409, {
+          code: error.sourceCode ?? "MEDICAL_SOURCE_UNAVAILABLE",
+          ...(error.availableMiB !== undefined
+            ? {
+              availableMiB: error.availableMiB,
+              requiredMiB: error.requiredMiB,
+              memoryProfile: error.memoryProfile,
+              component: error.component,
+            }
+            : {}),
+        });
+      }
     }
     const oracle = authenticate(request, subjects);
     if (!oracle) return send(response, 401, { code: "BEARER_REQUIRED" });
@@ -145,7 +166,7 @@ function handleRequests({ store, v3Store, issuerId, privateKey, subjects, public
 }
 
 export async function listenAdapters({ store, v3Store, receiptKeys, ports, tokens, activeIssuers = issuerIds,
-  publication, v3Publication, paymentPublication }) {
+  publication, v3Publication, paymentPublication, memoryProfile }) {
   const subjects = credentials(tokens);
   const servers = [];
   const urls = {};
@@ -156,7 +177,7 @@ export async function listenAdapters({ store, v3Store, receiptKeys, ports, token
       const privateKey = receiptKeys[issuerId]?.privateKey;
       const port = ports[issuerId];
       if (!privateKey || !Number.isSafeInteger(port) || port < 0 || port > 65535) throw new Error("Invalid adapter listener settings");
-      const handle = handleRequests({ store, v3Store, issuerId, privateKey, subjects,
+      const handle = handleRequests({ store, v3Store, issuerId, privateKey, subjects, memoryProfile,
         publication: issuerId === "S-A" ? publication : undefined, v3Publication: issuerId === "S-A" ? v3Publication : undefined,
         paymentPublication: issuerId === "S-D" ? paymentPublication : undefined });
       const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, (request, response) => {
@@ -239,7 +260,7 @@ function publisherCredential(name, forbidden) {
   return [["publisher", Buffer.from(token)]];
 }
 
-async function bankListener({ root, tokens, port }) {
+async function bankListener({ root, tokens, port, memoryProfile }) {
   const keys = await localKeys(join(root, "keys"), ["S-D"], false);
   const registry = JSON.parse(await readFile(join(root, "issuer-registry.json"), "utf8"));
   if (!Array.isArray(registry) || registry.length !== 1 || registry[0].issuerId !== "S-D" ||
@@ -247,15 +268,16 @@ async function bankListener({ root, tokens, port }) {
   const store = v3StoreAt(root, { "S-D": keys["S-D"].publicKey });
   const subjects = publisherCredential("ORACLE_PAYMENT_PUBLISHER_TOKEN", [...Object.values(tokens), process.env.ORACLE_REGISTRY_API_TOKEN]);
   const { withDevLiteBankPaymentPeer } = await import("../../../scripts/dev-lite-gateway.mjs");
-  const { payment } = createDevLiteV3Publishers({ store, keys, registry, withDevLitePeer: withDevLiteBankPaymentPeer });
+  const { payment } = createDevLiteV3Publishers({ store, keys, registry, withDevLitePeer: withDevLiteBankPaymentPeer, memoryProfile });
   const listener = await listenAdapters({ v3Store: store, receiptKeys: keys, ports: { "S-D": port }, tokens, activeIssuers: ["S-D"],
-    paymentPublication: { subjects, publish: payment } });
-  console.info(JSON.stringify({ mode: "bank", urls: listener.urls, memory: process.memoryUsage() }));
+    paymentPublication: { subjects, publish: payment }, memoryProfile });
+  console.info(JSON.stringify({ mode: "bank", urls: listener.urls, memoryProfile: memoryProfile.id, writeMemoryFloorMiB: memoryProfile.writeMemoryFloorMiB, memory: process.memoryUsage() }));
   process.once("SIGINT", () => void listener.close());
   process.once("SIGTERM", () => void listener.close());
 }
 
 async function main() {
+  const memoryProfile = resolveMemoryProfileFromEnv();
   const options = Object.fromEntries(["root", "mirror-from", "through-version", "seed", "dataset", "r1-only", "port-his", "port-regulator", "port-receipt", "port-payment"]
     .map(name => [name, { type: "string" }]));
   options["r1-only"] = { type: "boolean" };
@@ -288,7 +310,7 @@ async function main() {
     const port = Number(values["port-payment"] ?? 3414);
     if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error("Invalid Bank listener port");
     const tokens = Object.fromEntries(oracleIds.map(id => [id, process.env[`ORACLE_ADAPTER_TOKEN_${id.toUpperCase()}`]]));
-    return bankListener({ root, tokens, port });
+    return bankListener({ root, tokens, port, memoryProfile });
   }
   const versions = mirrorFrom || retained ? null : values.dataset ? JSON.parse(await readFile(resolve(values.dataset), "utf8")).versions : fixture(seed).versions;
   if (!mirrorFrom && !retained && (!Array.isArray(versions) || !versions.length || versions.some(row =>
@@ -334,14 +356,14 @@ async function main() {
   if (values["publish-medical"]) {
     const subjects = publisherCredential("ORACLE_REGISTRY_API_TOKEN", Object.values(tokens));
     const { withDevLitePeer } = await import("../../../scripts/dev-lite-gateway.mjs");
-    publication = { subjects, publish: createDevLiteMedicalPublisher({ store, keys, withDevLitePeer }) };
+    publication = { subjects, publish: createDevLiteMedicalPublisher({ store, keys, withDevLitePeer, memoryProfile }) };
     if (v3Store) {
-      const { medical } = createDevLiteV3Publishers({ store: v3Store, legacyStore: store, keys, registry, withDevLitePeer });
+      const { medical } = createDevLiteV3Publishers({ store: v3Store, legacyStore: store, keys, registry, withDevLitePeer, memoryProfile });
       v3Publication = { subjects, publish: medical };
     }
   }
-  const listener = await listenAdapters({ store, v3Store, receiptKeys: keys, ports, tokens, activeIssuers, publication, v3Publication });
-  console.info(JSON.stringify({ mode: source ? "mirror" : "direct", urls: listener.urls, memory: process.memoryUsage() }));
+  const listener = await listenAdapters({ store, v3Store, receiptKeys: keys, ports, tokens, activeIssuers, publication, v3Publication, memoryProfile });
+  console.info(JSON.stringify({ mode: source ? "mirror" : "direct", urls: listener.urls, memoryProfile: memoryProfile.id, writeMemoryFloorMiB: memoryProfile.writeMemoryFloorMiB, memory: process.memoryUsage() }));
   let stopping = false;
   let timer;
   const refreshDelay = retained ? 1_000 : 15_000;

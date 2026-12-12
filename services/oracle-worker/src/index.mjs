@@ -80,7 +80,10 @@ async function submitWithEndorsers(transactionName, arguments_, endorsingOrganiz
   const args = arguments_.map(String);
   if (config.fabric.channelName === "insurance-dev-lite-190" && process.env.ORACLE_R2_DEMO === "true") {
     return decodeJson(await submitGuardedOracleTransaction(runtime.contract, transactionName, args, fields =>
-      log("info", "Oracle transaction status", { requestId: args[0], ...fields }), undefined, { endorsingOrganizations }));
+      log("info", "Oracle transaction status", { requestId: args[0], ...fields }), undefined, {
+      endorsingOrganizations,
+      memoryProfile: config.memoryProfile,
+    }));
   }
   if (endorsingOrganizations) {
     return decodeJson(await runtime.contract.submit(transactionName, { arguments: args, endorsingOrganizations }));
@@ -450,6 +453,8 @@ async function main() {
     registryRootHash: registry.rootHash,
     healthPort: config.healthPort,
     nodeVersion: process.version,
+    memoryProfile: config.memoryProfile.id,
+    writeMemoryFloorMiB: config.memoryProfile.writeMemoryFloorMiB,
   });
   if (process.env.FABRIC_DEMO_READ_ONLY === "true") {
     await evaluate("GetSchemaVersion");

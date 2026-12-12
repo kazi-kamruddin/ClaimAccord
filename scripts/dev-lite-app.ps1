@@ -7,6 +7,7 @@ param(
     [switch]$TwoOracles, [switch]$CouchDB, [switch]$Collections,
     [switch]$Email, [switch]$Onboarding, [switch]$Production, [switch]$ReadOnly, [switch]$Stop,
     [switch]$R2Demo, [switch]$CheckProduction, [ValidateRange(1,3)][int]$Worker,
+    [ValidateSet('Standard','LowMemory')][string]$MemoryProfile = 'Standard',
     [string]$ProfilePath
 )
 $ErrorActionPreference = 'Stop'
@@ -20,6 +21,10 @@ if ($Worker -and -not $R2Demo) { throw '-Worker requires -R2Demo.' }
 if ($CheckProduction -and (-not $Production -or $Stop)) { throw '-CheckProduction requires -Production and excludes -Stop.' }
 $root = Split-Path -Parent $PSScriptRoot
 $definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
+$memoryProfileId = if ($MemoryProfile -eq 'LowMemory') { 'low-memory' } else { 'standard' }
+if ($R2Demo -and (-not $definition.r2Demo.memoryProfiles -or -not $definition.r2Demo.memoryProfiles.$memoryProfileId)) {
+    throw "Unsupported memory profile '$memoryProfileId' in $ProfilePath."
+}
 $paymentPublisher = $definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml'
 if ($definition.repoRoot) { $root = $definition.repoRoot }
 $profile = if ($CouchDB) { 'dev-lite-couchdb' } else { 'dev-lite' }
@@ -216,6 +221,8 @@ New-Item -ItemType Directory -Path $pidDirectory -Force | Out-Null
 $children = [Collections.Generic.List[object]]::new()
 $startedOnboardingCA = $false
 $keepChildren = $false
+$savedMemoryProfileEnv = [Environment]::GetEnvironmentVariable('FABRIC_MEMORY_PROFILE', 'Process')
+[Environment]::SetEnvironmentVariable('FABRIC_MEMORY_PROFILE', $memoryProfileId, 'Process')
 function Launch([string]$Name, [string]$Directory, [string[]]$Arguments) {
     $receipt = & node (Join-Path $PSScriptRoot 'start-background-node.mjs') --directory $Directory --stdout (Join-Path $logs "$stamp-$Name.out.log") --stderr (Join-Path $logs "$stamp-$Name.err.log") -- @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Could not start dev-lite $Name" }
@@ -327,5 +334,6 @@ try {
             & docker stop $onboardingCa | Out-Null
             if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not stop the Insurer CA started by this controller.' }
         }
+        [Environment]::SetEnvironmentVariable('FABRIC_MEMORY_PROFILE', $savedMemoryProfileEnv, 'Process')
     }
 }

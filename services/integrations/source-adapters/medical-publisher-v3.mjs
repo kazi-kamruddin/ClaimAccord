@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { freemem } from "node:os";
+import { checkWriteMemoryFloor, resolveMemoryProfile, resolveMemoryProfileFromEnv } from "../../../scripts/lib/memory-profile.mjs";
 import { canonical } from "../../oracle-worker/src/v2/canonical.mjs";
 import { oracleV3Anchor, oracleV3Binding, oracleV3PayloadHash, oracleV3Proof, createOracleV3Feed, signOracleV3Record } from "./feed-v3.mjs";
 import { invoiceRecord, receiptRecord, feedMatchesAnchor } from "./medical-publisher.mjs";
@@ -147,14 +148,26 @@ export function createOracleV3PaymentPublisher({ store, keys, bank, now = () => 
   });
 }
 
-export function createDevLiteV3Publishers({ store, legacyStore, keys, registry, withDevLitePeer, log = console.info }) {
+export function createDevLiteV3Publishers({ store, legacyStore, keys, registry, withDevLitePeer, log = console.info, availableMemory = freemem, memoryProfile } = {}) {
+  const activeProfile = memoryProfile ? resolveMemoryProfile(memoryProfile) : resolveMemoryProfileFromEnv();
   const json = value => JSON.parse(Buffer.from(value).toString("utf8"));
-  const validateMemory = () => {
-    if (freemem() < 700 * 1024 * 1024) throw sourceError("PUBLISHER_MEMORY_FLOOR");
+  const validateMemory = (org, stage = "pre-call") => {
+    const component = org === "bank" ? "Bank S-D payment publisher" : "Medical source publisher (v3)";
+    const check = checkWriteMemoryFloor(availableMemory(), activeProfile, component, stage);
+    if (!check.ok) {
+      throw Object.assign(new Error(check.message), {
+        sourceCode: "PUBLISHER_MEMORY_FLOOR",
+        component: check.component,
+        stage,
+        availableMiB: check.availableMiB,
+        requiredMiB: check.requiredMiB,
+        memoryProfile: check.profileId,
+      });
+    }
   };
   const actor = (org, mspId) => {
-    const run = action => {
-      validateMemory();
+    const run = (action, stage = "pre-call") => {
+      validateMemory(org, stage);
       return withDevLitePeer(org, action, org === "hospital" ? "hospital2" : undefined);
     };
     const read = (name, ...args) => run(async ({ contract }) => {
@@ -164,8 +177,9 @@ export function createDevLiteV3Publishers({ store, legacyStore, keys, registry, 
     const submit = (method, ...args) => run(async ({ contract }) => {
       const proposal = contract.newProposal(method, { arguments: args.map(String) });
       const started = performance.now();
+      const stage = "pre-submit";
       const transaction = await proposal.endorse();
-      validateMemory();
+      validateMemory(org, stage);
       const submitted = await transaction.submit();
       const status = await submitted.getStatus();
       log(JSON.stringify({ at: new Date().toISOString(), method, actor: org, transactionId: submitted.getTransactionId(),

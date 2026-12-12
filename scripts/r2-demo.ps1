@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Start','Status','Stop','StopWorker','RestartWorker')][string]$Action,
     [ValidateRange(1,3)][int]$Worker,
+    [ValidateSet('Standard','LowMemory')][string]$MemoryProfile = 'Standard',
     [switch]$Onboarding,
     [switch]$Collections,
     [switch]$ReadOnly,
@@ -25,11 +26,15 @@ $requiredServices = $baseServices + @('insurance-chaincode')
 $knownServices = $requiredServices + @('ca-insurer')
 $directPorts = $definition.r2Demo.directAdapterPorts
 $mirrorPorts = $definition.r2Demo.mirrorAdapterPorts
-$businessFloor = $definition.r2Demo.writeMemoryFloorMb
+$memoryProfileId = if ($MemoryProfile -eq 'LowMemory') { 'low-memory' } else { 'standard' }
+$activeProfileSpec = $definition.r2Demo.memoryProfiles.$memoryProfileId
+if (-not $activeProfileSpec) { throw "Memory profile '$memoryProfileId' is missing from $ProfilePath." }
+$businessFloor = [int]$activeProfileSpec.writeMemoryFloorMiB
 $v3Runtime = $definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml'
 $paymentPort = 3414
 
 if (($Action -in @('StopWorker','RestartWorker')) -ne [bool]$Worker) { throw 'Specify -Worker only with StopWorker or RestartWorker.' }
+if ($PSBoundParameters.ContainsKey('MemoryProfile') -and $Action -ne 'Start') { throw '-MemoryProfile applies only to Start.' }
 if (($Onboarding -or $Collections -or $ReadOnly) -and $Action -ne 'Start') { throw '-Onboarding, -Collections and -ReadOnly apply only to Start.' }
 if ($ReadOnly -and ($Onboarding -or $Collections)) { throw '-ReadOnly cannot be used with -Onboarding or -Collections.' }
 if ($SupervisorChild -and $Action -ne 'Start') { throw 'The supervisor child only starts the demo.' }
@@ -41,7 +46,7 @@ if ($Action -eq 'Start' -and -not $SupervisorChild) {
     $stderr = Join-Path $logs "$stamp-start.err.log"
     $shell = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } else { 'pwsh.exe' }
     $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-        ('"{0}"' -f $PSCommandPath), 'Start', '-SupervisorChild', '-ProfilePath', ('"{0}"' -f $ProfilePath))
+        ('"{0}"' -f $PSCommandPath), 'Start', '-SupervisorChild', '-MemoryProfile', $MemoryProfile, '-ProfilePath', ('"{0}"' -f $ProfilePath))
     if ($Onboarding) { $arguments += '-Onboarding' }
     if ($Collections) { $arguments += '-Collections' }
     if ($ReadOnly) { $arguments += '-ReadOnly' }
@@ -166,11 +171,13 @@ function Start-Adapter([ValidateSet('publisher','mirror','bank')][string]$Name, 
         if ($v3Runtime) { $arguments += '--v3' }
     }
     $saved = @{}
+    $savedMemoryEnv = [Environment]::GetEnvironmentVariable('FABRIC_MEMORY_PROFILE', 'Process')
     try {
         foreach ($setting in $tokenNames) {
             $saved[$setting] = [Environment]::GetEnvironmentVariable($setting, 'Process')
             [Environment]::SetEnvironmentVariable($setting, $Secrets.$setting, 'Process')
         }
+        [Environment]::SetEnvironmentVariable('FABRIC_MEMORY_PROFILE', $memoryProfileId, 'Process')
         $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-ffff')
         $childJson = & node (Join-Path $PSScriptRoot 'start-background-node.mjs') --directory $root `
             --stdout (Join-Path $logs "$stamp-$name.out.log") --stderr (Join-Path $logs "$stamp-$name.err.log") -- @arguments
@@ -180,6 +187,7 @@ function Start-Adapter([ValidateSet('publisher','mirror','bank')][string]$Name, 
         Write-RunReceipt $Record
     } finally {
         foreach ($setting in $saved.Keys) { [Environment]::SetEnvironmentVariable($setting, $saved[$setting], 'Process') }
+        [Environment]::SetEnvironmentVariable('FABRIC_MEMORY_PROFILE', $savedMemoryEnv, 'Process')
     }
     $wait = [Diagnostics.Stopwatch]::StartNew()
     while ($wait.Elapsed.TotalSeconds -lt 30 -and -not $child.HasExited) {
@@ -228,26 +236,55 @@ function Stop-Run($Record) {
 function Show-Status {
     $run = if (Test-Path -LiteralPath $runPath) { Get-Content -Raw -LiteralPath $runPath | ConvertFrom-Json }
     Assert-RunProfile $run
+    $statusProfileId = if ($run -and $run.MemoryProfile) { [string]$run.MemoryProfile } else { 'standard' }
+    $statusProfileSpec = $definition.r2Demo.memoryProfiles.$statusProfileId
+    if (-not $statusProfileSpec) { throw "Invalid persisted MemoryProfile '$statusProfileId' in $runPath." }
+    $statusWriteFloor = [int]$statusProfileSpec.writeMemoryFloorMiB
     $containers = Get-Containers
     $running = @($knownServices | Where-Object { $containers[$_] -and $containers[$_].State -eq 'running' })
     $ports = @($definition.webPort,3311,3312,3313) + @($directPorts) + @($mirrorPorts)
     if ($v3Runtime) { $ports += $paymentPort }
     $listening = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
+    $syncMismatches = [Collections.Generic.List[string]]::new()
     $web = if ($definition.webPort -in $listening) { Get-HttpHealth "http://127.0.0.1:$($definition.webPort)/api/fabric/health" }
+    if ($web -and $web.memoryProfile -ne $statusProfileId) {
+        $syncMismatches.Add("web=$($web.memoryProfile)")
+    }
     $workers = @(1..3 | Where-Object {
         $port = 3310 + $_
         $health = if ($port -in $listening) { Get-HttpHealth "http://127.0.0.1:$port/health" }
-        $health.status -in @('ONLINE','PROCESSING') -and $health.oracleId -eq "oracle$_"
+        $isUp = $health.status -in @('ONLINE','PROCESSING') -and $health.oracleId -eq "oracle$_"
+        if ($isUp -and $health.memoryProfile -ne $statusProfileId) {
+            $syncMismatches.Add("oracle$_=$($health.memoryProfile)")
+        }
+        $isUp
     } | ForEach-Object { "oracle$_" })
-    $adapters = @((@($directPorts) + @($mirrorPorts)) | Where-Object { $_ -in $listening -and (Get-HttpHealth "http://127.0.0.1:$_/health").status -eq 'ONLINE' })
-    if ($v3Runtime -and $paymentPort -in $listening -and
-        (Get-HttpHealth "http://127.0.0.1:$paymentPort/v3/health").status -eq 'ONLINE') { $adapters += $paymentPort }
+    $adapters = @((@($directPorts) + @($mirrorPorts)) | Where-Object {
+        if ($_ -notin $listening) { return $false }
+        $health = Get-HttpHealth "http://127.0.0.1:$_/health"
+        $isUp = $health.status -eq 'ONLINE'
+        if ($isUp -and $health.memoryProfile -ne $statusProfileId) {
+            $syncMismatches.Add("adapter_${_}=$($health.memoryProfile)")
+        }
+        $isUp
+    })
+    if ($v3Runtime -and $paymentPort -in $listening) {
+        $bankHealth = Get-HttpHealth "http://127.0.0.1:$paymentPort/v3/health"
+        if ($bankHealth.status -eq 'ONLINE') {
+            if ($bankHealth.memoryProfile -ne $statusProfileId) {
+                $syncMismatches.Add("adapter_${paymentPort}=$($bankHealth.memoryProfile)")
+            }
+            $adapters += $paymentPort
+        }
+    }
     $timing = if ('insurance-chaincode' -in $running -and 'peer-insurer' -in $running) { Read-TimingProfile }
     $available = Get-AvailableMemory
     $expectedAdapters = if ($v3Runtime -and -not $run.ReadOnly) { 7 } else { 6 }
     $missing = @($requiredServices | Where-Object { $_ -notin $running })
+    $profileSynced = $syncMismatches.Count -eq 0
     $healthy = -not $missing.Count -and $web.channel -eq $definition.channel -and $web.schemaVersion -eq $definition.schemaVersion -and
-        $workers.Count -eq 3 -and $adapters.Count -eq $expectedAdapters -and $timing -and $run
+        $workers.Count -eq 3 -and $adapters.Count -eq $expectedAdapters -and $timing -and $run -and $profileSynced
+    $syncDisplay = if ($syncMismatches.Count) { "MISMATCH ($($syncMismatches -join '; '))" } elseif ($run -and $web -and $workers.Count -gt 0) { 'OK' } else { 'unavailable' }
     [pscustomobject]@{
         Status = if ($healthy) { 'HEALTHY' } elseif ($running.Count -or $workers.Count -or $adapters.Count -or $web) { 'PARTIAL' } else { 'STOPPED' }
         Channel = $definition.channel
@@ -257,9 +294,13 @@ function Show-Status {
         Workers = $workers -join ', '
         AdapterListeners = "$($adapters.Count)/$expectedAdapters"
         Web = if ($web.channel -eq $definition.channel -and $web.schemaVersion -eq $definition.schemaVersion) { "http://127.0.0.1:$($definition.webPort)" } else { 'unavailable' }
-        AvailableMemoryMB = $available
-        BusinessWriteFloorMB = $businessFloor
-        BusinessMemoryReady = $available -ge $businessFloor
+        MemoryProfile = $statusProfileId
+        MemoryProfileSync = $syncDisplay
+        AvailableMemoryMiB = $available
+        LifecycleFloorMiB = [int]$statusProfileSpec.lifecycleMemoryFloorMiB
+        BusinessWriteFloorMiB = $statusWriteFloor
+        ScreenshotFloorMiB = [int]$statusProfileSpec.screenshotMemoryFloorMiB
+        BusinessMemoryReady = $available -ge $statusWriteFloor
     } | Format-List
 }
 
@@ -276,7 +317,15 @@ try {
         if (-not $record.AppStarted) { throw 'The R2 application did not reach its startup stage.' }
         Assert-RunProfile $record
         & $appScript -R2Demo -Stop -Worker $Worker -ProfilePath $ProfilePath
-        if ($Action -eq 'RestartWorker') { & $appScript -R2Demo -Production -Worker $Worker -ProfilePath $ProfilePath -ReadOnly:([bool]$record.ReadOnly) }
+        if ($Action -eq 'RestartWorker') {
+            $persistedProfileId = if ($record.MemoryProfile) { [string]$record.MemoryProfile } else { 'standard' }
+            $restartProfile = switch ($persistedProfileId) {
+                'standard' { 'Standard' }
+                'low-memory' { 'LowMemory' }
+                default { throw "Invalid persisted MemoryProfile '$persistedProfileId' in run receipt." }
+            }
+            & $appScript -R2Demo -Production -Worker $Worker -MemoryProfile $restartProfile -ProfilePath $ProfilePath -ReadOnly:([bool]$record.ReadOnly)
+        }
         return
     }
 
@@ -305,9 +354,11 @@ try {
     if ($v3Runtime -and -not $ReadOnly -and -not $secrets.ORACLE_PAYMENT_PUBLISHER_TOKEN) {
         throw 'The Oracle v3 Bank publication credential is missing.'
     }
-    if ((Get-AvailableMemory) -lt $businessFloor) { throw "Full R2 startup requires $businessFloor MB available." }
+    $availAtStart = Get-AvailableMemory
+    if ($availAtStart -lt $businessFloor) { throw "Full R2 startup requires $businessFloor MiB available (profile: $memoryProfileId; observed $availAtStart MiB)." }
     $record = [pscustomobject]@{ Containers = @(); Adapters = @(); AppStarted = $false; ReadOnly = [bool]$ReadOnly;
-        PackageId = $runtime.packageId; ChaincodeVersion = $definition.chaincodeVersion }
+        PackageId = $runtime.packageId; ChaincodeVersion = $definition.chaincodeVersion;
+        MemoryProfile = $memoryProfileId; MemoryProfileCli = $MemoryProfile; BusinessWriteFloorMiB = $businessFloor }
     Write-RunReceipt $record
     try {
         foreach ($service in $baseServices) { Start-OwnedContainer $service $record }
@@ -322,7 +373,7 @@ try {
             if ($gossipWait.Elapsed.TotalSeconds -ge 60) { throw 'Private-data peers did not converge within the gossip wait.' }
             Start-Sleep -Seconds 2
         } while ($true)
-        if ((Get-AvailableMemory) -lt $definition.r2Demo.lifecycleMemoryFloorMb) { throw 'Available memory is below the lifecycle readback floor.' }
+        if ((Get-AvailableMemory) -lt [int]$activeProfileSpec.lifecycleMemoryFloorMiB) { throw "Available memory is below the $([int]$activeProfileSpec.lifecycleMemoryFloorMiB) MiB lifecycle readback floor." }
         & wsl.exe -d Ubuntu --cd $root --exec bash network/scripts/read-dev-lite-sequence.sh $definition.channel $definition.chaincodeName `
             $runtime.packageId "$($runtime.sequence)" $definition.chaincodeVersion
         if ($LASTEXITCODE) { throw 'Five-peer committed definition and package readback failed.' }
@@ -340,7 +391,7 @@ try {
         if ($v3Runtime -and -not $ReadOnly) { Start-Adapter 'bank' $record $secrets }
         $record.AppStarted = $true
         Write-RunReceipt $record
-        & $appScript -R2Demo -Production -Collections:$Collections -ReadOnly:$ReadOnly -ProfilePath $ProfilePath
+        & $appScript -R2Demo -Production -Collections:$Collections -ReadOnly:$ReadOnly -MemoryProfile $MemoryProfile -ProfilePath $ProfilePath
         Show-Status
     } catch {
         $startupError = $_

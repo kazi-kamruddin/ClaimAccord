@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { appendFile, readFile } from "node:fs/promises";
 import { freemem } from "node:os";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { checkWriteMemoryFloor, resolveMemoryProfile, resolveMemoryProfileFromEnv } from "../../../scripts/lib/memory-profile.mjs";
 import { withDevLitePeer, devLiteProfile } from "../../../scripts/dev-lite-gateway.mjs";
 import { e4ThresholdUnits, evaluatorE4Hash } from "../../../services/oracle-worker/src/v3/release.mjs";
 import { generatorIdentities, hashRows, ledgerDate, missingEpisodes, parameters, planHistory, sha256 } from "./plan.mjs";
@@ -10,10 +12,41 @@ import { generatorIdentities, hashRows, ledgerDate, missingEpisodes, parameters,
 const gatePath = new URL("../../../.project-context/implementation/ml-phase3/closeout-history-gate.json", import.meta.url);
 const logPath = new URL("../../../.project-context/implementation/ml-phase3/phase3-history-transactions.ndjson", import.meta.url);
 const parse = data => JSON.parse(Buffer.from(data).toString("utf8"));
-const memoryFloor = 700 * 1024 * 1024;
-function assertMemory() {
-  const available = freemem();
-  if (available < memoryFloor) throw new Error(`History import stopped below the 700 MiB write floor (${Math.floor(available / 1048576)} MiB available)`);
+
+export function assertMemory(availableMemory = freemem, memoryProfile = resolveMemoryProfileFromEnv()) {
+  const profile = resolveMemoryProfile(memoryProfile);
+  const check = checkWriteMemoryFloor(availableMemory(), profile, "History import");
+  if (!check.ok) {
+    throw new Error(`History import stopped below the ${check.requiredMiB} MiB write floor (profile: ${check.profileId}; ${check.availableMiB} MiB available)`);
+  }
+  return check;
+}
+
+export function parseImportArgs(args, env = process.env) {
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        "top-up": { type: "boolean", default: false },
+        "memory-profile": { type: "string" },
+      },
+    }));
+  } catch (err) {
+    throw new Error(
+      `Usage: node benchmarks/ml-v2/demo-history/import.mjs [--top-up] [--memory-profile <standard|low-memory>] (${err.message})`,
+    );
+  }
+  if (positionals.length > 0) {
+    throw new Error("Usage: node benchmarks/ml-v2/demo-history/import.mjs [--top-up] [--memory-profile <standard|low-memory>]");
+  }
+  const memoryProfile = values["memory-profile"] !== undefined
+    ? resolveMemoryProfile(values["memory-profile"])
+    : resolveMemoryProfileFromEnv(env);
+  return { topUp: Boolean(values["top-up"]), memoryProfile };
 }
 
 export function validateGate(gate, manifestBytes, manifest, acceptance) {
@@ -60,9 +93,8 @@ function revisionDigest(row, nonce) {
 }
 
 async function main(args) {
-  if (args.length > 1 || (args.length === 1 && args[0] !== "--top-up")) {
-    throw new Error("Usage: node benchmarks/ml-v2/demo-history/import.mjs [--top-up]");
-  }
+  const { topUp, memoryProfile } = parseImportArgs(args);
+  assertMemory(freemem, memoryProfile);
   const [manifestBytes, gateBytes, decisionBytes, identity] = await Promise.all([
     readFile(new URL("./manifest.json", import.meta.url)), readFile(gatePath),
     readFile(new URL("./owner-decision.json", import.meta.url)), generatorIdentities(),
@@ -78,7 +110,7 @@ async function main(args) {
   assert.ok(expectedVersion && expectedVersion === devLiteProfile.chaincodeVersion,
     "The history importer requires a retained E4 lifecycle profile");
   const asOf = ledgerDate();
-  const { proposed } = planHistory(asOf, { topUp: args.length === 1 });
+  const { proposed } = planHistory(asOf, { topUp });
   const readEpisodes = () => withDevLitePeer("insurer", async ({ contract }) => parse(await contract.evaluateTransaction("ListMedicalEpisodes")));
   await withDevLitePeer("insurer", async ({ contract }) => {
     const active = parse(await contract.evaluateTransaction("ReadActiveMedicalModelRelease"));
@@ -86,7 +118,7 @@ async function main(args) {
     assert.equal(active.artifactHash, evaluatorE4Hash);
   });
   const writeEpisode = row => withDevLitePeer("hospital", async ({ contract }) => {
-    assertMemory();
+    assertMemory(freemem, memoryProfile);
     if (row.invoiceDate >= ledgerDate()) throw new Error("Only completed billing days can be imported");
     const { patientReferenceHash, service, serviceDate, admissionDate, dischargeDate, billMinor, invoiceDate, diagnosisCode } = row;
     const nonce = randomBytes(32);
@@ -101,7 +133,7 @@ async function main(args) {
       },
     });
     const endorsed = await proposal.endorse();
-    assertMemory();
+    assertMemory(freemem, memoryProfile);
     const submitted = await endorsed.submit();
     const receipt = { at: new Date().toISOString(), invoiceDate: row.invoiceDate, episodeId: row.episodeId,
       manifestSha256: gate.manifestSha256, transactionId: submitted.getTransactionId() };
@@ -125,7 +157,14 @@ async function main(args) {
   assert.deepEqual(missingEpisodes(proposed, readback), []);
   const dates = {};
   for (const row of proposed) dates[row.invoiceDate] = (dates[row.invoiceDate] ?? 0) + 1;
-  console.log(JSON.stringify({ asOf, planned: proposed.length, committed, readBackByInvoiceDate: dates }));
+  console.log(JSON.stringify({
+    asOf,
+    memoryProfile: memoryProfile.id,
+    writeMemoryFloorMiB: memoryProfile.writeMemoryFloorMiB,
+    planned: proposed.length,
+    committed,
+    readBackByInvoiceDate: dates,
+  }));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main(process.argv.slice(2));

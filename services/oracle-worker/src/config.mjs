@@ -1,6 +1,7 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { resolveMemoryProfileFromEnv } from "../../../scripts/lib/memory-profile.mjs";
 
 const serviceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const projectRoot = path.resolve(serviceRoot, "../..");
@@ -61,6 +62,7 @@ export function loadOracleConfig(environment = process.env) {
     },
     modelVersion: required(environment, "ORACLE_MODEL_VERSION"),
     modelHash: requiredHash(environment, "ORACLE_MODEL_HASH"),
+    memoryProfile: resolveMemoryProfileFromEnv(environment),
     fabric: {
       networkRoot,
       channelName: environment.FABRIC_CHANNEL_NAME ?? "insurance-channel",

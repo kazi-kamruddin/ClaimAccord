@@ -32,7 +32,30 @@
     ],
     "lifecycleMemoryFloorMb": 500,
     "writeMemoryFloorMb": 700,
-    "screenshotMemoryFloorMb": 900
+    "screenshotMemoryFloorMb": 900,
+    "recommendedWarmedHeadroomMiB": 1000,
+    "recommendedPreStartHeadroomMiB": 2700,
+    "defaultMemoryProfile": "standard",
+    "memoryProfiles": {
+      "standard": {
+        "id": "standard",
+        "cliName": "Standard",
+        "lifecycleMemoryFloorMiB": 500,
+        "writeMemoryFloorMiB": 700,
+        "screenshotMemoryFloorMiB": 900,
+        "recommendedWarmedHeadroomMiB": 1000,
+        "recommendedPreStartHeadroomMiB": 2700
+      },
+      "low-memory": {
+        "id": "low-memory",
+        "cliName": "LowMemory",
+        "lifecycleMemoryFloorMiB": 500,
+        "writeMemoryFloorMiB": 600,
+        "screenshotMemoryFloorMiB": 900,
+        "recommendedWarmedHeadroomMiB": 1000,
+        "recommendedPreStartHeadroomMiB": 2700
+      }
+    }
   },
   "nodeVersion": "v24.16.0",
   "e2EvaluatorHash": "6b0b1df713f9b28da89052bf748886d4d15d743ecd4adde30f3f15a9596f6166",

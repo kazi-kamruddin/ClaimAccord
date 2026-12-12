@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { freemem } from "node:os";
 import path from "node:path";
+import { resolveActiveMemoryProfile } from "../lib/fabric/memory-profile";
 import { openOperation, openPage, workspaceIdentity } from "./workspace-pages";
 
 // Live dev-lite journey for the customer–Bank premium flows with realistic
@@ -54,11 +55,12 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
     return status === 200 ? body.result : body;
   }
   async function requireWriteMemory() {
+    const profile = resolveActiveMemoryProfile();
     await expect.poll(() => freemem() / 1024 ** 2, {
-      message: "Dev-lite requires 700 MiB free before a ledger write",
+      message: `Dev-lite requires ${profile.writeMemoryFloorMiB} MiB free before a ledger write (profile: ${profile.id})`,
       timeout: 120_000,
       intervals: [5_000, 10_000],
-    }).toBeGreaterThanOrEqual(700);
+    }).toBeGreaterThanOrEqual(profile.writeMemoryFloorMiB);
   }
   async function form(operation: string, input: Record<string, string>, status = 200) {
     const card = await openOperation(page, operation);

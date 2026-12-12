@@ -2,13 +2,21 @@ import "server-only";
 import { findDemoAccount } from "@/lib/auth/accounts";
 import type { Session } from "@/lib/auth/session-token";
 import { medicalDevLiteChannel } from "@/lib/fabric/medical-channel";
+import { resolveActiveMemoryProfile } from "@/lib/fabric/memory-profile";
 
 const errors: Record<string, string> = {
   BANK_SCOPE_MISMATCH: "This claim is outside the Bank's payment scope.",
-  PUBLISHER_MEMORY_FLOOR: "Payment confirmation needs at least 700 MB available on the host.",
   CLAIM_VERSION_CHANGED: "Refresh and confirm payment for the current claim version.",
   EVIDENCE_ROUND_MISMATCH: "The claim's evidence round has changed.",
 };
+
+function formatPaymentMemoryError(result: { availableMiB?: number; requiredMiB?: number; memoryProfile?: string } | null) {
+  const active = resolveActiveMemoryProfile();
+  const required = result?.requiredMiB ?? active.writeMemoryFloorMiB;
+  const profileId = result?.memoryProfile ?? active.id;
+  const observed = result?.availableMiB !== undefined ? ` (observed ${result.availableMiB} MiB; profile: ${profileId})` : ` (profile: ${profileId})`;
+  return `Payment confirmation needs at least ${required} MiB available on the host${observed}.`;
+}
 
 export async function publishPatientPayment(session: Session, claimId: string, claimVersion: number) {
   const account = findDemoAccount(session.accountId);
@@ -29,8 +37,18 @@ export async function publishPatientPayment(session: Session, claimId: string, c
   } catch {
     throw new Error("The Bank payment publisher was not reachable.");
   }
-  const result = await response.json().catch(() => null) as { claimVersion?: number; requestId?: string; code?: string } | null;
+  const result = await response.json().catch(() => null) as {
+    claimVersion?: number;
+    requestId?: string;
+    code?: string;
+    availableMiB?: number;
+    requiredMiB?: number;
+    memoryProfile?: string;
+  } | null;
   if (!response.ok || result?.claimVersion !== claimVersion || !result.requestId) {
+    if (result?.code === "PUBLISHER_MEMORY_FLOOR") {
+      throw new Error(formatPaymentMemoryError(result));
+    }
     throw new Error((result?.code && errors[result.code]) ||
       "Payment can be confirmed only while the current claim awaits independent evidence.");
   }

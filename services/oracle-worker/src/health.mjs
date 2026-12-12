@@ -40,6 +40,8 @@ export function createHealthState(config, registry, previous = null) {
     registryTransformationVersion: registry.provenance?.transformationVersion ?? null,
     modelVersion: config.modelVersion,
     supportedEvaluators: [{ version: config.modelVersion, hash: config.modelHash }, { version: evaluatorVersion, hash: evaluatorHash }],
+    memoryProfile: config.memoryProfile?.id ?? "standard",
+    writeMemoryFloorMiB: config.memoryProfile?.writeMemoryFloorMiB ?? 700,
     startedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     lastProcessedBlock: previous?.lastProcessedBlock ?? null,

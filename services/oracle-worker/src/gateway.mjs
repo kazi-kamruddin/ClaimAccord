@@ -4,6 +4,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { freemem } from "node:os";
+import { checkWriteMemoryFloor, resolveMemoryProfile, resolveMemoryProfileFromEnv } from "../../../scripts/lib/memory-profile.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const requireFromWeb = createRequire(path.join(projectRoot, "apps", "web", "package.json"));
@@ -13,18 +14,32 @@ const fabricGateway = requireFromWeb("@hyperledger/fabric-gateway");
 // The local defence profile samples the Windows host around endorsement and
 // submission. Metrics contain transaction identity and status only.
 export async function submitGuardedOracleTransaction(contract, method, args, report, availableMemory = freemem,
-  { endorsingOrganizations } = {}) {
+  { endorsingOrganizations, memoryProfile } = {}) {
+  const activeProfile = memoryProfile ? resolveMemoryProfile(memoryProfile) : resolveMemoryProfileFromEnv();
   const started = performance.now();
   const record = fields => report({ method, elapsedMs: Math.round(performance.now() - started), ...fields });
-  const guard = () => {
-    if (availableMemory() < 700 * 1024 * 1024) {
-      record({ refusal: "MEMORY_GUARD" });
-      throw Object.assign(new Error("Oracle submission requires 700 MB available"), { code: "ORACLE_MEMORY_FLOOR" });
+  const guard = (stage) => {
+    const check = checkWriteMemoryFloor(availableMemory(), activeProfile, "Oracle worker", stage);
+    if (!check.ok) {
+      record({
+        refusal: "MEMORY_GUARD",
+        stage,
+        availableMiB: check.availableMiB,
+        requiredMiB: check.requiredMiB,
+        memoryProfile: check.profileId,
+      });
+      throw Object.assign(new Error(check.message), {
+        code: "ORACLE_MEMORY_FLOOR",
+        stage,
+        availableMiB: check.availableMiB,
+        requiredMiB: check.requiredMiB,
+        memoryProfile: check.profileId,
+      });
     }
   };
   let transaction;
   try {
-    guard();
+    guard("pre-endorse");
     transaction = await contract.newProposal(method, { arguments: args, ...(endorsingOrganizations && { endorsingOrganizations }) }).endorse();
   } catch (error) {
     if (error.code !== "ORACLE_MEMORY_FLOOR") {
@@ -33,7 +48,7 @@ export async function submitGuardedOracleTransaction(contract, method, args, rep
     }
     throw error;
   }
-  guard();
+  guard("pre-submit");
   const submitted = await transaction.submit();
   let status;
   try {
