@@ -6,6 +6,11 @@ contract_root="$(cd -- "${script_dir}/.." && pwd -P)"
 source "${contract_root}/../../network/scripts/chaincode-toolchain.sh"
 docker_command=""
 
+if [ "$#" -gt 0 ] && [ "$1" != "-bench" ]; then
+  echo "Usage: $0 [-bench REGEXP [go test flags...]]" >&2
+  exit 2
+fi
+
 for attempt in {1..10}; do
   if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
     docker_command="docker"
@@ -35,4 +40,10 @@ fi
   -v block-insure-go-cache:/go/pkg/mod \
   -v "${mount_path}:/workspace:ro" \
   -w /workspace "$chaincode_go_image" \
-  bash -c 'test -z "$(/usr/local/go/bin/gofmt -l .)" && /usr/local/go/bin/go vet ./... && /usr/local/go/bin/go test ./...'
+  bash -c '
+    if [ "$#" -eq 0 ]; then
+      test -z "$(/usr/local/go/bin/gofmt -l .)" && /usr/local/go/bin/go vet ./... && /usr/local/go/bin/go test ./...
+    else
+      /usr/local/go/bin/go version && /usr/local/go/bin/go test -run "^$" "$@" ./src
+    fi
+  ' bash "$@"

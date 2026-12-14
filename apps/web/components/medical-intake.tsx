@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
+import { EmptyState } from "@/components/ui/surfaces";
 import type { MedicalEpisode, MedicalPreparation, MedicalQuote } from "@/lib/fabric/medical";
 import type { Claim, Policy } from "@/lib/fabric/types";
 import type { WorkflowCommand } from "@/lib/workflows/commands";
 import type { PreparedWorkflow } from "@/components/guided-workflow-form";
 import { formatBdt } from "@/lib/money";
+import { formatDateTimeDhaka, formatEnumLabel } from "@/lib/ui/labels";
 
 type Intake = { episodes: MedicalEpisode[]; policies?: Policy[]; claims?: Claim[] };
 type CustomerMatch = { memberId: string; fullName: string; dateOfBirth: string };
@@ -33,6 +35,7 @@ export function MedicalIntake({ insurer, customerMatching = false, onAssociation
   const [draftId, setDraftId] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
   const episode = intake?.episodes.find(row => row.id === episodeId);
   const existing = intake?.claims?.find(claim => claim.episodeId === episodeId);
   const correction = Boolean(existing && episode && existing.status !== "SETTLED" &&
@@ -43,8 +46,9 @@ export function MedicalIntake({ insurer, customerMatching = false, onAssociation
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setStatus("");
-    try { await action(); } catch (error) {
-      setStatus(error instanceof Error ? error.message : "The action could not be completed.");
+    setError("");
+    try { await action(); } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The action could not be completed.");
     } finally { setBusy(false); }
   }
 
@@ -71,7 +75,7 @@ export function MedicalIntake({ insurer, customerMatching = false, onAssociation
         ({ match } = await json<{ match: CustomerMatch | null }>("/api/insurer/customers?" + query));
         setMatches(current => ({ ...current, [row.id]: match }));
       } catch {
-        setStatus("The customer lookup is unavailable. You can still enter the member ID manually.");
+        setError("The customer lookup is unavailable. You can still enter the member ID manually.");
       }
     }
     onAssociation({ revision: selectionTime, command: {
@@ -104,55 +108,56 @@ export function MedicalIntake({ insurer, customerMatching = false, onAssociation
   return <article className="workCard guidedCard medicalIntakeCard">
     <h2>{insurer ? "Episode association queue" : "Your medical episodes"}</h2>
     <div className="medicalButtonGroup">
-      <button type="button" className="secondary button" disabled={busy} onClick={() => run(async () => {
+      <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={() => run(async () => {
         setIntake(await json<Intake>("/api/medical/intake")); setMatches({}); resetDraft();
       })}>Refresh episodes</button>
     </div>
     {intake && insurer && <p className="cardNote">{pendingCount} episode{pendingCount === 1 ? "" : "s"} awaiting association{settledCount ? ` · ${settledCount} already verified` : ""}.{settledCount > 0 && <> <button type="button" className="secondary button" onClick={() => setShowVerified(value => !value)}>{showVerified ? "Hide verified" : "Show verified"}</button></>}</p>}
-    {intake && insurer && <div className="queueList" style={{ marginTop: 14 }}>{queue.map(row => <div className="queueItem" key={row.id}>
+    {intake && insurer && (queue.length === 0 ? <EmptyState>No hospital episodes are awaiting association.</EmptyState> : <div className="queueList" style={{ marginTop: 14 }}>{queue.map(row => <div className="queueItem" key={row.id}>
       <div>
         <div className="queueTitle">
-          <strong>{row.hospitalId} · {row.service} · {row.serviceDate || "Service date not recorded"}</strong>
+          <strong>{row.hospitalId} · {formatEnumLabel(row.service)} · {row.serviceDate || "Service date not recorded"}</strong>
           <StatusBadge status={row.associationStatus} />
         </div>
         <small className="monoWrap">Patient reference fingerprint: {row.patientReferenceHash}</small>
-        {matches[row.id] && <p className="monoWrap">Suggested match: <strong>{matches[row.id]?.fullName}</strong> · Member ID {matches[row.id]?.memberId} · Date of birth {matches[row.id]?.dateOfBirth}</p>}
+        {matches[row.id] && <p>Suggested match: <strong>{matches[row.id]?.fullName}</strong> · Member ID <code className="monoWrap">{matches[row.id]?.memberId}</code> · Date of birth {matches[row.id]?.dateOfBirth}</p>}
         {matches[row.id] === null && <p>No customer match was found. Check the member ID against the card.</p>}
       </div>
-      <button type="button" className="secondary button" disabled={busy} onClick={event => void run(() => reviewAssociation(row, event.timeStamp))}>{row.associationStatus === "VERIFIED" ? "Review association" : "Resolve association"}</button>
-    </div>)}</div>}
+      <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={event => void run(() => reviewAssociation(row, event.timeStamp))}>{row.associationStatus === "VERIFIED" ? "Review association" : "Resolve association"}</button>
+    </div>)}</div>)}
     {intake && !insurer && <div className="guidedForm" style={{ marginTop: 14 }}>
       <label>Medical policy<select disabled={busy} value={policyId} onChange={event => { setPolicyId(event.target.value); resetDraft(); }}>
         <option value="">Choose a policy</option>
-        {intake.policies?.map(policy => <option key={policy.id} value={policy.id}>{policy.id} · {policy.status} · paid through {policy.paidThroughDate || "no paid days"}</option>)}
+        {intake.policies?.map(policy => <option key={policy.id} value={policy.id}>{policy.id} · {formatEnumLabel(policy.status)} · paid through {policy.paidThroughDate || "no paid days"}</option>)}
       </select></label>
       <label>Verified episode<select disabled={busy} value={episodeId} onChange={event => { setEpisodeId(event.target.value); resetDraft(); }}>
         <option value="">Choose an episode</option>
-        {intake.episodes.map(row => <option key={row.id} value={row.id}>{row.hospitalId} · {row.service} · {row.serviceDate || "service date not recorded"}</option>)}
+        {intake.episodes.map(row => <option key={row.id} value={row.id}>{row.hospitalId} · {formatEnumLabel(row.service)} · {row.serviceDate || "service date not recorded"}</option>)}
       </select></label>
-      {!intake.episodes.length && <p className="wideField emptyState">No verified episodes are available yet. The insurer can check an outstanding association.</p>}
+      {!intake.episodes.length && <EmptyState className="wideField">No verified episodes are available yet. The insurer can check an outstanding association.</EmptyState>}
       {episode && <div className="wideField medicalSubpanel">
         <div className="reviewSummaryRow">
-          <span>Revision {episode.revision} · {episode.service} · {money(episode.billMinor)} · {episode.admissionDate} to {episode.dischargeDate}</span>
-          {existing && <StatusBadge status={existing.status} label={`Claim ${existing.id} · v${existing.version} · ${existing.status}`} />}
+          <span>Revision {episode.revision} · {formatEnumLabel(episode.service)} · <span className="tabular-nums">{money(episode.billMinor)}</span> · {episode.admissionDate} to {episode.dischargeDate}</span>
+          {existing && <><span>Claim <code>{existing.id}</code> · v{existing.version}</span> <StatusBadge status={existing.status} /></>}
         </div>
-        {!episode.serviceDate && <p className="evidenceWarning">The Hospital has not recorded a service date for this stay. Ask the Hospital to save a corrected intake with the documented service date before filing.</p>}
+        {!episode.serviceDate && <p className="evidenceWarning">The hospital has not recorded a service date for this stay. Contact the hospital to update the intake record before filing.</p>}
         {(!existing || correction) && <div className="medicalButtonGroup">
-          <button type="button" className="secondary button" disabled={busy || (!existing && !policyId) || !episode.serviceDate} onClick={() => run(prepare)}>{correction ? "Review corrected reimbursement" : "Prepare claim and calculate reimbursement"}</button>
+          <button type="button" className="secondary button" disabled={busy || (!existing && !policyId) || !episode.serviceDate} aria-busy={busy} onClick={() => run(prepare)}>{correction ? "Review corrected reimbursement" : "Prepare claim and calculate reimbursement"}</button>
         </div>}
       </div>}
       {draft && <div className="wideField medicalSubpanel reimbursementPanel">
         <h3>Insurer reimbursement statement</h3>
-        <p>Billed {money(draft.quote.billedMinor)} · Eligible {money(draft.quote.eligibleMinor)} · Deductible {money(draft.quote.deductibleMinor)} · Insurer share {money(draft.quote.insurerShareMinor)} · Remaining cover {money(draft.quote.remainingCoverMinor)}.</p>
-        <p><strong>Payable {money(draft.quote.payableMinor)}</strong></p>
-        <p className="cardNote">Filing deadline {draft.quote.filingDeadline} (Asia/Dhaka). Preparation does not extend it.</p>
+        <p className="tabular-nums">Billed {money(draft.quote.billedMinor)} · Eligible {money(draft.quote.eligibleMinor)} · Deductible {money(draft.quote.deductibleMinor)} · Insurer share {money(draft.quote.insurerShareMinor)} · Remaining cover {money(draft.quote.remainingCoverMinor)}.</p>
+        <p className="tabular-nums"><strong>Payable {money(draft.quote.payableMinor)}</strong></p>
+        <p className="cardNote">Filing deadline {draft.quote.filingDeadline} (Bangladesh Standard Time). Preparation does not extend it.</p>
         {!correction && draft.deadlineSoon && <p className="formError" role="alert">The filing deadline is within two days. Submit before it closes.</p>}
-        {draft.receipt && <p>Preparation receipt <code>{draft.receipt.id}</code> recorded {draft.receipt.preparedAt}.</p>}
+        {draft.receipt && <p>Preparation receipt <code>{draft.receipt.id}</code> recorded {formatDateTimeDhaka(draft.receipt.preparedAt)}.</p>}
         <div className="medicalButtonGroup">
-          <button type="button" className="primary button" disabled={busy || (!correction && draft.quote.payableMinor <= 0)} onClick={() => run(submit)}>{correction ? "Reconfirm this correction" : "Accept statement and submit claim"}</button>
+          <button type="button" className="primary button" disabled={busy || (!correction && draft.quote.payableMinor <= 0)} aria-busy={busy} onClick={() => run(submit)}>{correction ? "Reconfirm this correction" : "Accept statement and submit claim"}</button>
         </div>
       </div>}
     </div>}
-    <p role="status">{status}</p>
+    {status && <p className="statusSuccess" role="status">{status}</p>}
+    {error && <p className="formError" role="alert">{error}</p>}
   </article>;
 }

@@ -1,8 +1,25 @@
-# Supervisor running order (dev-lite 1.9.0)
+# Supervisor running order
 
-## Current order — R2 on sequence 4 (from 26 November 2026)
+## Current order — sequence 6, E4 verify-before-pay
 
-Use this section for the meeting. The older order further down reflects the 24 November baseline: an INPATIENT claim approved automatically through the v1 registry path. On the current ledger, Oracle v2 handles DIAGNOSTIC claims with signed sources, so that order no longer applies as written.
+Start the retained LevelDB stack, check the five peers and seven listeners, then run the Hospital 2 history top-up. Confirm at least 700 MiB for ledger writes. Bring one synthetic customer with active Diagnostics Care cover and a fresh, non-overlapping episode date. The ignored customer pool lists eligible first-visit customers.
+
+New E4 requests pin checks on the signed public licence, accreditation, tariff and payment bodies. Keep the Phase 4 S1 and LevelDB measurements and the Phase 4b formal and deployment evidence available in the [results register](ml-v2/RESULTS_REGISTER.md).
+
+| Segment | Operator and workspace | Show |
+| --- | --- | --- |
+| Network and cover | Supervisor **Status**, Customer **Policies** | Sequence 6, three workers, seven adapters, the active policy and simulated premium. |
+| Intake to claim | Hospital 2 **Intake**, Insurer **Customers**, Customer **Claims** | Save intake, verify the first patient association, submit the prepared claim and attach the encrypted receipt. |
+| Verified payment | Insurer **Claims**, Bank **Payouts**, then both settlement workspaces | Start claim processing, show **Awaiting independent payment evidence** and the deadline, confirm patient payment for the exact claim version, then show automatic approval and execute the authorized payout. |
+| No payment | Insurer **Claims**, assigned Auditors | While the 180-second window runs, show a settled dossier and its independent readback. After expiry, close the request, prepare the panel and demonstrate its ballot decision. |
+| Direct referral | Insurer **Claims**, assigned Auditors | Show how a material tariff breach or risk gate sends the claim directly to the panel. |
+| Corrected appeal | Customer **Claims**, Insurer, assigned Auditors, Bank | Show the rejected version, verified corrected revision, evidence window, panel decision and settlement of the corrected version. |
+
+Use the [checklist](defence-checklist.md), [exact clicks and recovery steps](scenario-cookbook.md) and [retained evidence](defence-walkthrough.md). Stop the supervised stack at the end and verify that its volumes are retained.
+
+## Historical order — R2 on sequence 4 (from 26 November 2026)
+
+This section records the earlier sequence-4 demonstration. The older order further down reflects the 24 November baseline, when an INPATIENT claim was approved automatically through the v1 registry path.
 
 **Before the meeting.** Close heavy programs, especially browsers with many tabs. Aim for at least 2,700 MiB of available Windows RAM before starting and keep at least 2 GiB free on C:. Docker Desktop must be running. See the [memory plan](runbooks/defence-memory-plan.md). From the Fabric checkout:
 

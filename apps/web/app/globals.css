@@ -110,10 +110,11 @@
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.8);
   --shadow-glow: 0 0 24px rgba(45, 106, 79, 0.28);
+  --shadow-console-inset: inset 0 2px 4px rgba(0, 0, 0, 0.4);
 
   /* Dual-Font Strategy */
   --font-sans: var(--font-kanit), "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Backward Compatibility Aliases */
   --ink: var(--text-primary);
@@ -176,6 +177,7 @@
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.8);
   --shadow-glow: 0 0 24px rgba(45, 106, 79, 0.28);
+  --shadow-console-inset: inset 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 /* LIGHT THEME (NORWAY SAGE) */
@@ -230,6 +232,7 @@ html.light, html[data-theme="light"] {
   --shadow-md: 0 4px 12px rgba(10, 20, 13, 0.08);
   --shadow-lg: 0 12px 32px rgba(10, 20, 13, 0.12);
   --shadow-glow: 0 0 20px rgba(24, 61, 41, 0.12);
+  --shadow-console-inset: inset 0 1px 2px rgba(15, 29, 20, 0.06);
 }
 
 /* ==========================================================================
@@ -282,6 +285,28 @@ body {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+button, input, select, textarea, optgroup {
+  font-family: var(--font-sans);
+}
+
+input::placeholder,
+textarea::placeholder {
+  font-family: var(--font-sans);
+  font-variant-numeric: normal;
+  color: var(--text-muted);
+  opacity: 1;
+  font-weight: 400;
+}
+
+input::file-selector-button {
+  font-family: var(--font-sans);
+}
+
+input,
+textarea {
+  caret-color: var(--border-focus);
 }
 
 button, input, select, textarea, a {
@@ -499,8 +524,8 @@ button, input, select, textarea, a {
   color: var(--text-secondary);
   border: 1px solid var(--border);
   border-radius: 9999px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -553,7 +578,7 @@ h2 {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
 }
 
 .dark .eyebrow, .dark .kicker, [data-theme="dark"] .eyebrow, [data-theme="dark"] .kicker {
@@ -632,7 +657,7 @@ h2 {
 
 .sectionHeading {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: end;
   gap: 60px;
   margin-bottom: 40px;
@@ -647,7 +672,7 @@ h2 {
 
 .capabilityGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -716,7 +741,7 @@ h2 {
   padding: 36px 0 48px;
   color: var(--text-muted);
   font-size: 12px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
 }
 
 .button, button {
@@ -734,11 +759,10 @@ h2 {
 }
 
 details > summary {
+  display: list-item;
   min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 4px;
+  padding-block: 10px;
+  padding-inline: 4px;
   cursor: pointer;
 }
 
@@ -753,8 +777,8 @@ details > summary {
 .workspaceShell {
   --workspace-accent: var(--border-focus);
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 244px minmax(0, 1fr);
+  gap: 28px;
   width: min(1344px, calc(100% - 48px));
   margin-inline: auto;
   padding: 16px 0 64px;
@@ -825,13 +849,13 @@ details > summary {
 
 .sidebarContext {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   padding: 9px 6px 10px;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  font: 11px/1.4 var(--font-mono);
+  font: 12px/1.4 var(--font-sans);
 }
 
 .sidebarContext > span {
@@ -845,20 +869,21 @@ details > summary {
   color: var(--status-approved-text);
 }
 
-.workspaceSidebar .sidebarContext code {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-}
-
 .sidebarSections > summary {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
   width: 100%;
+  padding: 6px 4px;
+  list-style: none;
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 650;
+}
+
+.sidebarSections > summary::-webkit-details-marker {
+  display: none;
 }
 
 .sidebarSections > summary svg {
@@ -870,9 +895,11 @@ details > summary {
 }
 
 @media (min-width: 961px) {
+  .sidebarSections > summary {
+    display: none;
+  }
   @supports selector(details::details-content) {
     .sidebarSections::details-content { content-visibility: visible; }
-    .sidebarSections > summary { display: none; }
   }
 }
 
@@ -1139,7 +1166,7 @@ details > summary {
   .sidebarLink {
     min-height: 44px;
     gap: 7px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .pageHeader {
@@ -1197,12 +1224,16 @@ details > summary {
 }
 
 .dark .workspacePage-hospital .brandMark,
-.dark .headerPortal-hospital .brandMark {
+.dark .headerPortal-hospital .brandMark,
+[data-theme="dark"] .workspacePage-hospital .brandMark,
+[data-theme="dark"] .headerPortal-hospital .brandMark {
   background: #0369a1;
 }
 
 .dark .workspacePage-bank .brandMark,
-.dark .headerPortal-bank .brandMark {
+.dark .headerPortal-bank .brandMark,
+[data-theme="dark"] .workspacePage-bank .brandMark,
+[data-theme="dark"] .headerPortal-bank .brandMark {
   background: #4338ca;
 }
 
@@ -1214,11 +1245,13 @@ details > summary {
   color: #405b94;
 }
 
-.dark .workspacePage-hospital .kicker {
+.dark .workspacePage-hospital .kicker,
+[data-theme="dark"] .workspacePage-hospital .kicker {
   color: #38bdf8;
 }
 
-.dark .workspacePage-bank .kicker {
+.dark .workspacePage-bank .kicker,
+[data-theme="dark"] .workspacePage-bank .kicker {
   color: #818cf8;
 }
 
@@ -1322,7 +1355,7 @@ details > summary {
 
 .accountGroup {
   display: grid;
-  grid-template-columns: minmax(180px, 0.28fr) 1fr;
+  grid-template-columns: minmax(180px, 0.28fr) minmax(0, 1fr);
   gap: 28px;
   padding-top: 24px;
   border-top: 1px solid var(--border);
@@ -1357,8 +1390,9 @@ details > summary {
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1423,7 +1457,7 @@ details > summary {
   background: var(--bg-card-subtle);
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 600;
   font-style: normal;
@@ -1468,7 +1502,7 @@ details > summary {
 
 .dashboardIntro {
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
   align-items: end;
   gap: 40px;
   padding: 36px 0 28px;
@@ -1644,7 +1678,7 @@ details > summary {
   gap: 5px;
   padding: 3px 9px;
   border-radius: 9999px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 600;
   font-style: normal;
@@ -1665,60 +1699,28 @@ details > summary {
 }
 
 /* Approved / Settled / Finalized (Emerald Forest) */
-.status-settled,
-.status-confirmed,
-.status-approved,
-.status-finalized,
-.status-published,
-.status-active,
-.status-valid,
-.status-delivered,
-.status-success,
-.status-healthy,
-.status-connected,
-.status-ready {
+.status-approved {
   background-color: var(--status-approved-bg);
   color: var(--status-approved-text);
   border-color: var(--status-approved-border);
 }
 
 /* Pending / Review / Fallback (Amber Gold) */
-.status-pending,
-.status-pending_review,
-.status-review,
-.status-open,
-.status-processing,
-.status-fallback_required,
-.status-degraded,
-.status-warning {
+.status-pending {
   background-color: var(--status-pending-bg);
   color: var(--status-pending-text);
   border-color: var(--status-pending-border);
 }
 
 /* Rejected / Invalid / Bounced (Crimson Rose) */
-.status-rejected,
-.status-invalid,
-.status-bounced,
-.status-retired,
-.status-voided,
-.status-conflict,
-.status-timeout,
-.status-failed,
-.status-unhealthy,
-.status-disconnected,
-.status-unready {
+.status-rejected {
   background-color: var(--status-rejected-bg);
   color: var(--status-rejected-text);
   border-color: var(--status-rejected-border);
 }
 
 /* Oracle / Privacy / Verified (Azure Sky) */
-.status-oracle,
-.status-committed,
-.status-revealed,
-.status-verified,
-.status-agreement {
+.status-oracle {
   background-color: var(--status-oracle-bg);
   color: var(--status-oracle-text);
   border-color: var(--status-oracle-border);
@@ -1753,7 +1755,7 @@ details > summary {
   border-bottom: 0;
 }
 
-.recentList button span, .recentList button small {
+.recentList button > span:first-child, .recentList button small {
   display: block;
 }
 
@@ -1833,17 +1835,46 @@ details > summary {
 
 .workCard textarea {
   width: 100%;
-  min-height: 270px;
+  min-height: 112px;
   resize: vertical;
-  padding: 16px;
+  padding: 12px 14px;
   margin-bottom: 12px;
-  color: var(--status-approved-text);
+  color: var(--text-primary);
   background: var(--bg-input);
   border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.workCard textarea:hover {
+  border-color: var(--border-hover);
+}
+
+.workCard textarea:focus {
+  background: var(--bg-card);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+.workCard textarea.codeConsole,
+.advancedCard textarea,
+.guidedForm textarea.monoJson {
+  min-height: 220px;
+  padding: 16px;
+  color: var(--status-approved-text);
   border-radius: 10px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.guidedForm textarea.monoJson {
+  min-height: 105px;
+  padding: 12px 14px;
+  color: var(--text-primary);
+  border-radius: 8px;
 }
 
 .workCard label {
@@ -2070,7 +2101,18 @@ h2 + .cardNote {
   background-color: var(--status-pending-bg);
   border: 1px solid var(--status-pending-border);
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.statusSuccess {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  color: var(--status-approved-text);
+  background-color: var(--status-approved-bg);
+  border: 1px solid var(--status-approved-border);
+  border-radius: 8px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -2125,9 +2167,33 @@ h2 + .cardNote {
   cursor: not-allowed;
 }
 
-.workCard input:is(.monoWrap, [inputmode="decimal"]) {
+:is(.workCard, .customerAccess) input[readonly] {
+  color: var(--text-secondary);
+  background: var(--bg-card-subtle);
+  border-color: var(--border-subtle);
+}
+
+:is(.workCard, .customerAccess) input:is(.monoWrap, [inputmode="decimal"], [inputmode="numeric"], [type="number"]) {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+:is(.workCard, .customerAccess) input:is(.monoWrap, [inputmode="decimal"], [inputmode="numeric"], [type="number"])::placeholder {
+  font-family: var(--font-sans);
+  font-variant-numeric: normal;
+}
+
+.evidenceActions label,
+.medicalButtonGroup label {
+  margin-bottom: 0;
+}
+
+.guidedActionPicker {
+  max-width: 480px;
+}
+
+.ocrPageInput {
+  max-width: 140px;
 }
 
 .resultHeading {
@@ -2159,7 +2225,7 @@ h2 + .cardNote {
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-console-inset);
 }
 
 .console.compact {
@@ -2225,7 +2291,7 @@ code {
 
 .organizationBoard {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin-top: 36px;
   gap: 14px;
 }
@@ -2280,7 +2346,7 @@ code {
 
 .storyGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-top: 36px;
 }
@@ -2330,7 +2396,7 @@ code {
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text-secondary);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 500;
   vertical-align: middle;
@@ -2435,7 +2501,8 @@ code {
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -2506,10 +2573,18 @@ code {
 }
 
 .auditPeriodCard > summary {
-  width: 100%;
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  list-style: none;
   color: var(--text-primary);
   font-weight: 650;
+}
+
+.auditPeriodCard > summary::-webkit-details-marker {
+  display: none;
 }
 
 .auditPeriodCard[open] > summary {
@@ -2547,6 +2622,16 @@ code {
 .receiptTable {
   min-width: 560px;
   table-layout: fixed;
+}
+
+.receiptTable th:nth-child(1) { width: 16%; }
+.receiptTable th:nth-child(2) { width: 22%; }
+.receiptTable th:nth-child(3) { width: 23%; }
+.receiptTable th:nth-child(4) { width: 14%; }
+.receiptTable th:nth-child(5) { width: 25%; }
+
+.receiptTable td:nth-child(4) {
+  font-variant-numeric: tabular-nums;
 }
 
 .receiptTable th,
@@ -2801,8 +2886,8 @@ code {
 
 .responseSummaryGrid div span {
   display: block;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
@@ -2851,15 +2936,21 @@ code {
   text-align: left;
   vertical-align: top;
   border-bottom: 1px solid var(--border);
+  overflow-wrap: break-word;
 }
 
-.boundaryTable th {
+.boundaryTable thead th {
   background: var(--bg-card-subtle);
   color: var(--text-muted);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+}
+
+.boundaryTable tbody th {
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .boundaryTable tbody tr:last-child th,
@@ -2909,7 +3000,7 @@ code {
   font-size: 13px;
 }
 
-.distributionHeader span {
+.distributionHeader .distributionCount {
   font-family: var(--font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -2919,6 +3010,10 @@ code {
 /* ==========================================================================
    RESPONSIVE LAYOUT & MEDIA QUERIES
    ========================================================================== */
+
+@media (max-width: 1100px) {
+  .organizationBoard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 @media (max-width: 850px) {
   .sectionHeading { grid-template-columns: 1fr; gap: 24px; }
@@ -3268,8 +3363,8 @@ code {
 
 .organizationBoard article h3 {
   margin: 0 0 8px;
-  font: 650 0.875rem/1.45 var(--font-mono);
-  overflow-wrap: anywhere;
+  font: 600 1rem/1.45 var(--font-sans);
+  overflow-wrap: break-word;
 }
 
 .organizationBoard article small {

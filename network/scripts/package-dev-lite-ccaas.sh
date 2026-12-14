@@ -6,6 +6,16 @@ root="$(cd -- "$here/../.." && pwd -P)"
 source "$here/chaincode-toolchain.sh"
 out="$root/data/dev-lite/channel-artifacts/r2"
 label=insurance-contract_1.9.0-r2
+if [[ "${1:-}" == '--ml-seq5' && "$#" -eq 1 ]]; then
+  out="$root/data/dev-lite/channel-artifacts/ml-seq5"
+  label=insurance-contract_1.10.0-ml
+elif [[ "${1:-}" == '--ml-seq6' && "$#" -eq 1 ]]; then
+  out="$root/data/dev-lite/channel-artifacts/ml-seq6"
+  label=insurance-contract_1.11.0-ml
+elif [[ "$#" -ne 0 ]]; then
+  echo 'Usage: package-dev-lite-ccaas.sh [--ml-seq5|--ml-seq6]' >&2
+  exit 2
+fi
 docker_cli=docker
 checkout="$root"
 if ! command -v docker >/dev/null || ! docker info >/dev/null 2>&1; then

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { freemem } from "node:os";
+import { checkWriteMemoryFloor, resolveMemoryProfile, resolveMemoryProfileFromEnv } from "../../../scripts/lib/memory-profile.mjs";
 import { digest } from "../../oracle-worker/src/v2/canonical.mjs";
 import { createFeed, signRecord } from "./feed.mjs";
 
@@ -14,7 +15,7 @@ export function hospitalInvoiceRecordId(claimId, version) {
   return "his-" + publicationKey(claimId, version);
 }
 
-function invoiceRecord(source, existing) {
+export function invoiceRecord(source, existing) {
   const { claimId, claimVersion, service, serviceDate, invoiceDate, admissionDate, dischargeDate,
     diagnosisCode, billMinor, invoiceHash, invoiceNumber } = source;
   const recordId = hospitalInvoiceRecordId(claimId, claimVersion);
@@ -24,7 +25,7 @@ function invoiceRecord(source, existing) {
       dischargeDate, diagnosisCode, billMinor, invoiceHash, invoiceNumber } };
 }
 
-function receiptRecord({ claimId, claimVersion, receipt }, invoice) {
+export function receiptRecord({ claimId, claimVersion, receipt }, invoice) {
   if (!receipt) return null;
   if (receipt.derivedFrom !== invoice.recordId || receipt.hospitalId !== hospitalId) {
     throw sourceError("RECEIPT_SOURCE_LINK_INVALID");
@@ -36,7 +37,7 @@ function receiptRecord({ claimId, claimVersion, receipt }, invoice) {
       invoiceRecordId: invoice.recordId, invoiceNumber: receipt.invoiceNumber } };
 }
 
-function feedMatchesAnchor(feed, anchor) {
+export function feedMatchesAnchor(feed, anchor) {
   return anchor?.issuerId === feed.issuerId && anchor.feedVersion === feed.feedVersion &&
     anchor.keyVersion === feed.keyVersion && anchor.root === feed.merkleRoot &&
     anchor.effectiveAt === feed.issuedAt && anchor.signature === feed.anchorSignature;
@@ -115,10 +116,22 @@ export function createMedicalPublisher({ store, keys, hospital, insurer, now = (
   };
 }
 
-export function createDevLiteMedicalPublisher({ store, keys, withDevLitePeer, log = console.info }) {
+export function createDevLiteMedicalPublisher({ store, keys, withDevLitePeer, log = console.info,
+  availableMemory = freemem, memoryProfile } = {}) {
+  const activeProfile = memoryProfile ? resolveMemoryProfile(memoryProfile) : resolveMemoryProfileFromEnv();
   const json = value => JSON.parse(Buffer.from(value).toString("utf8"));
-  const validateMemory = () => {
-    if (freemem() < 700 * 1024 * 1024) throw sourceError("PUBLISHER_MEMORY_FLOOR");
+  const validateMemory = (stage) => {
+    const check = checkWriteMemoryFloor(availableMemory(), activeProfile, "Medical source publisher (v2)", stage);
+    if (!check.ok) {
+      throw Object.assign(new Error(check.message), {
+        sourceCode: "PUBLISHER_MEMORY_FLOOR",
+        component: check.component,
+        stage,
+        availableMiB: check.availableMiB,
+        requiredMiB: check.requiredMiB,
+        memoryProfile: check.profileId,
+      });
+    }
   };
   const actor = (org, readName) => {
     const run = action => withDevLitePeer(org, action, org === "hospital" ? "hospital2" : undefined);
@@ -133,7 +146,7 @@ export function createDevLiteMedicalPublisher({ store, keys, withDevLitePeer, lo
       listAnchors: () => read("ListSourceFeeds"),
       async anchor(feed) {
         return run(async ({ contract }) => {
-          validateMemory();
+          validateMemory("pre-endorse");
           const { signature: _signature, ...coverage } = feed.coverage;
           const method = "AnchorSourceFeed";
           const arguments_ = [feed.issuerId, feed.keyVersion, feed.feedVersion, feed.merkleRoot, feed.issuedAt,
@@ -141,7 +154,7 @@ export function createDevLiteMedicalPublisher({ store, keys, withDevLitePeer, lo
           const started = performance.now();
           const proposal = contract.newProposal(method, { arguments: arguments_ });
           const transaction = await proposal.endorse();
-          validateMemory();
+          validateMemory("pre-submit");
           const submitted = await transaction.submit();
           const status = await submitted.getStatus();
           log(JSON.stringify({ at: new Date().toISOString(), method, issuerId: feed.issuerId, actor: org,

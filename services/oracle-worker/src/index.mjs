@@ -73,10 +73,20 @@ async function evaluateOrNull(transactionName, ...arguments_) {
 }
 
 async function submit(transactionName, ...arguments_) {
+  return submitWithEndorsers(transactionName, arguments_);
+}
+
+async function submitWithEndorsers(transactionName, arguments_, endorsingOrganizations) {
   const args = arguments_.map(String);
   if (config.fabric.channelName === "insurance-dev-lite-190" && process.env.ORACLE_R2_DEMO === "true") {
     return decodeJson(await submitGuardedOracleTransaction(runtime.contract, transactionName, args, fields =>
-      log("info", "Oracle transaction status", { requestId: args[0], ...fields })));
+      log("info", "Oracle transaction status", { requestId: args[0], ...fields }), undefined, {
+      endorsingOrganizations,
+      memoryProfile: config.memoryProfile,
+    }));
+  }
+  if (endorsingOrganizations) {
+    return decodeJson(await runtime.contract.submit(transactionName, { arguments: args, endorsingOrganizations }));
   }
   return decodeJson(await runtime.contract.submitTransaction(transactionName, ...args));
 }
@@ -95,7 +105,7 @@ async function registryForRequest(request) {
 }
 
 function retry(operation) {
-  return retryModule.withBoundedRetry(operation, config.retry);
+  return retryModule.withBoundedRetry(operation, { ...config.retry, stopping: () => stopping });
 }
 
 function delay(milliseconds) {
@@ -103,6 +113,7 @@ function delay(milliseconds) {
 }
 
 async function submitCommitment(request, commitmentHash) {
+  const submitForRequest = retryModule.bindOracleSubmissionDeadline(submit, request);
   return retry(async () => {
     const current = await evaluateOrNull("ReadOracleCommitment", `${request.id}:${config.oracleId}`);
     if (current) {
@@ -111,7 +122,7 @@ async function submitCommitment(request, commitmentHash) {
     }
     const latest = await evaluate("ReadOracleRequest", request.id);
     if (latest.status !== "PENDING" || Date.now() > Date.parse(latest.commitDeadline)) return null;
-    const result = await submit("SubmitOracleCommitment", request.id, commitmentHash);
+    const result = await submitForRequest("SubmitOracleCommitment", request.id, commitmentHash);
     const health = healthState.snapshot();
     await updateHealth({ counts: { commitments: health.counts.commitments + 1 } });
     return result;
@@ -140,6 +151,7 @@ async function waitForRevealPhase(requestId) {
 }
 
 async function submitReveal(request, assessment, resultHash, salt) {
+  const submitForRequest = retryModule.bindOracleSubmissionDeadline(submit, request);
   return retry(async () => {
     const current = await evaluateOrNull("ReadOracleResult", `${request.id}:${config.oracleId}`);
     if (current) {
@@ -150,7 +162,7 @@ async function submitReveal(request, assessment, resultHash, salt) {
     // failed submission. Do not retry a completed request and delay later work.
     const latest = await evaluate("ReadOracleRequest", request.id);
     if (latest.status !== "PENDING" || Date.now() > Date.parse(latest.revealDeadline)) return null;
-    const result = await submit(
+    const result = await submitForRequest(
       "RevealOracleResult",
       request.id,
       assessment.verified,
@@ -187,14 +199,29 @@ async function processRequest(requestId) {
   const currentClaim = await evaluate("ReadClaim", request.claimId);
   if (currentClaim.version !== request.claimVersion || currentClaim.currentOracleRequestId !== request.id) return;
   if (request.protocolVersion === "v2") {
-    const processRequest = request.modelVersion === "fabric-xgb-synthetic-e3"
-      ? (await import("./e3-worker.mjs")).processE3Request
-      : (await import("./v2/worker.mjs")).processV2Request;
-    await processRequest({ request, claim: currentClaim, config, runtime, evaluate, evaluateOrNull, submit, retry, waitForRevealPhase,
+    let processPinnedRequest;
+    switch (request.modelVersion) {
+      case "fabric-ebm-synthetic-e4":
+        processPinnedRequest = (await import("./v3/worker.mjs")).processE4Request;
+        break;
+      case "fabric-xgb-synthetic-e3":
+        processPinnedRequest = (await import("./e3-worker.mjs")).processE3Request;
+        break;
+      default:
+        processPinnedRequest = (await import("./v2/worker.mjs")).processV2Request;
+    }
+    const requestSubmit = (method, ...args) => {
+      if (request.modelVersion === "fabric-ebm-synthetic-e4" && request.predicateVersion === 1 && method === "RevealOracleResultV2") {
+        return submitWithEndorsers(method, args, ["OracleMSP", "InsurerMSP"]);
+      }
+      return submit(method, ...args);
+    };
+    await processPinnedRequest({ request, claim: currentClaim, config, runtime, evaluate, evaluateOrNull,
+      submit: retryModule.bindOracleSubmissionDeadline(requestSubmit, request), retry, waitForRevealPhase,
       saltFor: () => protocol.buildDeterministicSalt(runtime.privateKey, request.id, config.oracleId),
       log: code => log("warn", "Oracle v2 evaluation disposition", { requestId, code }),
     }).catch(error => {
-      const code = /^[A-Z_]+$/.test(error?.code ?? "") ? error.code : "V2_REQUEST_FAILED";
+      const code = /^[A-Z0-9_]+$/.test(error?.code ?? "") ? error.code : "V2_REQUEST_FAILED";
       log("error", "Oracle v2 request stopped", { requestId, code });
       if (Date.now() < Date.parse(request.revealDeadline)) throw new Error(code);
     });
@@ -303,7 +330,8 @@ async function processRequest(requestId) {
     if (request?.status === "PENDING" && Date.now() <= Date.parse(request.revealDeadline)) await submitReveal(request, assessment, resultHash, salt);
   }
   if (stopping) return;
-  if (config.fabric.channelName === devLiteProfile.channel && process.env.ORACLE_PROVIDER_SHADOW_RELEASE &&
+  if (process.env.ORACLE_PROVIDER_SHADOW_ENABLED === "true" && config.fabric.channelName === devLiteProfile.channel &&
+      process.env.ORACLE_PROVIDER_SHADOW_RELEASE &&
       process.env.ORACLE_PROVIDER_SHADOW_ARTIFACT && process.env.ORACLE_PROVIDER_SHADOW_CATALOG) {
     setImmediate(async () => {
       try {
@@ -425,6 +453,8 @@ async function main() {
     registryRootHash: registry.rootHash,
     healthPort: config.healthPort,
     nodeVersion: process.version,
+    memoryProfile: config.memoryProfile.id,
+    writeMemoryFloorMiB: config.memoryProfile.writeMemoryFloorMiB,
   });
   if (process.env.FABRIC_DEMO_READ_ONLY === "true") {
     await evaluate("GetSchemaVersion");

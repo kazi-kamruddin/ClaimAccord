@@ -6,12 +6,14 @@ const passphrase = "offline synthetic invoice passphrase";
 const evidenceId = "synthetic-ocr-invoice";
 const claimId = "synthetic-ocr-claim";
 
-test("medical evidence decrypts and OCR runs locally on a PNG and PDF", async ({ page }, info) => {
+test("medical evidence decrypts and OCR runs locally on a PNG and PDF", async ({ page, baseURL }, info) => {
   test.setTimeout(180_000);
+  if (!baseURL) throw new Error("Configure the local OCR application URL");
+  const origin = new URL(baseURL).origin;
   const external: string[] = [];
   page.context().on("request", req => {
     const url = new URL(req.url());
-    if (url.protocol.startsWith("http") && url.origin !== "http://127.0.0.1:3225") external.push(url.hostname);
+    if (url.protocol.startsWith("http") && url.origin !== origin) external.push(url.hostname);
   });
   const login = await page.request.post("/api/auth/demo-login", { data: { accountId: "policyholder-1" } });
   expect(login.ok()).toBe(true);

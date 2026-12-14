@@ -1,5 +1,16 @@
 # Fabric deployment provenance
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+At finisher baseline 023da68 an isolated source rebuild matched the retained package SHA-256 6cb6023082c2fe8532572b62bc7a241f5d97c4fb3ec357d1b6d5ccce93b3d570. The stopped finisher head was agreed on all five peers at height 1669.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 Each row identifies a separate ledger or a later definition on the same ledger. A source commit is the commit that contains the cited evidence or package inputs where the evidence records it. Older rows with unrecorded identifiers remain historical.
 
 | Lineage and channel | Ledger provisioning identity | DB | Source / evidence commit | Chaincode and lifecycle sequence | Package SHA-256 | Web port | Dated evidence |

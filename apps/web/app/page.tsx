@@ -71,12 +71,12 @@ export default async function Home() {
             <div className="eyebrow">Hyperledger Fabric · Permissioned by design</div>
             <h1>Insurance coordination with proof built in.</h1>
             <p className="lede">
-              Health insurance shared between insurers, policyholders, hospitals, auditors and banks.
-              Every organisation works from its own portal, and every decision is recorded and verifiable.
+              Health insurance shared across insurers, policyholders, hospitals, auditors, and banks.
+              Every organization operates from its own portal, and every decision is recorded and verifiable.
             </p>
             <div className="actions">
               <Link className="primary" href="/signup">Get covered</Link>
-              <Link className="secondary" href="/workspace">Sign in</Link>
+              <Link className="secondary" href={workspaceHref ?? "/workspace"}>{workspaceHref ? "My workspace" : "Sign in"}</Link>
               <Link className="secondary" href="/showcase">How it works</Link>
             </div>
           </div>
@@ -86,7 +86,7 @@ export default async function Home() {
         <section className="shell network" id="policies">
           <div className="sectionHeading">
             <div><h2>Published coverage packages</h2></div>
-            <p>Current packages from our partner network. Create an account to buy cover and manage it online.</p>
+            <p>Current packages from our partner network. Create an account to buy coverage and manage it online.</p>
           </div>
           <div className="capabilityGrid featuredCatalog">
             {featuredPackages.length ? featuredPackages.map(packageCard) : <article className="capability catalogUnavailable"><h3>Catalog unavailable</h3><p>Packages are temporarily unavailable. Please try again shortly.</p></article>}
@@ -104,7 +104,7 @@ export default async function Home() {
             <div>
               <h2>Five organizations. Six operational roles.</h2>
             </div>
-            <p>Each organisation acts only through its own issued identity, and the shared ledger checks every action against it.</p>
+            <p>Each organization acts solely through its issued identity, and the shared ledger validates every action against it.</p>
           </div>
           <div className="capabilityGrid homeRoleGrid">
             {capabilities.map(([role, description]) => (

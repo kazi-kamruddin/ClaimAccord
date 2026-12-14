@@ -27,5 +27,5 @@ export function parseSavedAction(text: string | null): SavedWorkflowAction | nul
 export function saveAction(storage: Storage, key: string, action: SavedWorkflowAction) {
   parseSavedAction(JSON.stringify(action));
   storage.setItem(key, JSON.stringify(action));
-  if (storage.getItem(key) !== JSON.stringify(action)) throw new Error("Cannot durably save this action; nothing was sent");
+  if (storage.getItem(key) !== JSON.stringify(action)) throw new Error("Browser storage could not save this action; nothing was sent.");
 }

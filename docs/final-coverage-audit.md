@@ -1,5 +1,16 @@
 # Phase 3 coverage audit
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+Current coverage includes the Phase 3 paid, timeout, direct-panel and corrected-appeal journeys, Phase 4 formal and latency evidence, and Phase 4b signed-content repair and live acceptance. The term feature freeze refers to sequence 6.
+
+[Results register](ml-v2/RESULTS_REGISTER.md) · [Runbook](ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 Session C update, 26 November 2026, Asia/Dhaka. A DONE row has evidence for the stated scope. Live R2 results are tracked in the [journey record](results/r2-journeys-2026-11-26.md). The Phase 3 baseline was 31 DONE, 25 PARTIAL, four DEFERRED-BY-PLAN, one BLOCKED-TECH and one owner drill.
 
 Session A closed with 52 DONE, five PARTIAL, four DEFERRED-BY-PLAN and one owner drill. The 26 November pre-freeze audit downgraded U13 and U17. Session C (same day) closed both: U17 by the sequence-4 phase guard and U13 by a live altered-byte refusal. Current counts are **U1–U52: 43 DONE, five PARTIAL, three DEFERRED-BY-PLAN and one owner drill**. Across all 62 items there are **52 DONE, five PARTIAL, four DEFERRED-BY-PLAN and one owner drill**. The five PARTIAL rows (U6, U18, U41, U42, U50) need the owner's hands-on run: browser screenshots above the 900 MB floor, the claim-206 escalation and a warmed-memory sample. The screenshot gate remains BLOCKED-TECH within the browser acceptance rows. [Session C record](results/session-c-2026-11-26.md) · [Read-only audit evidence](results/r2-journeys-2026-11-26.md#pre-freeze-readback)

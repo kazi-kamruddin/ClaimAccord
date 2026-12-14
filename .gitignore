@@ -129,3 +129,4 @@ MEMORY.md
 *.backup.tar
 *.backup.tar.gz
 /apps/web/.next-frozen-*/
+/.venv-ml/

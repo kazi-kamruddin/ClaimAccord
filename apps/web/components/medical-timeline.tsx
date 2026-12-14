@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { OracleExplanation } from "@/components/oracle-explanation";
 import type { MedicalTimeline as Timeline } from "@/lib/fabric/medical-timeline";
 import { formatBdt } from "@/lib/money";
+import { formatDateTimeDhaka, formatEnumLabel, formatModelLabel } from "@/lib/ui/labels";
 
 function Approval({ approval }: { approval: NonNullable<Timeline["approval"]> }) {
   return <div>
@@ -17,9 +18,9 @@ function Approval({ approval }: { approval: NonNullable<Timeline["approval"]> })
 function Payout({ payout }: { payout: NonNullable<Timeline["payout"]> }) {
   return <div>
     <strong>Bank payout</strong> <StatusBadge status={payout.status} />
-    <p>{formatBdt(payout.amountMinor)} · <code className="medicalTimelineId">{payout.id}</code></p>
-    {payout.failureCode && <p>Payment failure code <code>{payout.failureCode}</code></p>}
-    {payout.status === "CONFIRMED" && <p>Transfer <code className="medicalTimelineId">{payout.transferId}</code>{payout.confirmedAt && <> · <time dateTime={payout.confirmedAt}>{payout.confirmedAt}</time></>}</p>}
+    <p><span className="tabular-nums">{formatBdt(payout.amountMinor)}</span> · <code className="medicalTimelineId">{payout.id}</code></p>
+    {payout.failureCode && <p className="evidenceWarning">Payment issue: {formatEnumLabel(payout.failureCode)}</p>}
+    {payout.status === "CONFIRMED" && <p>Transfer <code className="medicalTimelineId">{payout.transferId}</code>{payout.confirmedAt && <> · <time dateTime={payout.confirmedAt}>{formatDateTimeDhaka(payout.confirmedAt)}</time></>}</p>}
   </div>;
 }
 
@@ -35,7 +36,7 @@ export function MedicalTimeline({ timeline }: { timeline: Timeline }) {
       <strong>Pinned Oracle inputs</strong>
       {timeline.oracle.finalizationCode && <> <StatusBadge status={timeline.oracle.finalizationCode} /></>}
       <p>Registry <code className="medicalTimelineId">{timeline.oracle.snapshotId}</code></p>
-      <p>Model <code className="medicalTimelineId">{timeline.oracle.modelVersion}</code></p>
+      <p>Model {formatModelLabel(timeline.oracle.modelVersion)}</p>
       <code className="medicalTimelineId">{timeline.oracle.modelHash}</code>
       {timeline.oracle.modelVersion === "fabric-xgb-synthetic-v1" &&
         ["EXACT_CONSENSUS", "NEGATIVE_RESULT"].includes(timeline.oracle.finalizationCode) &&
@@ -45,7 +46,7 @@ export function MedicalTimeline({ timeline }: { timeline: Timeline }) {
     {timeline.payout && <Payout payout={timeline.payout} />}
     {timeline.milestones.length > 0 && <details>
       <summary>Ledger milestones</summary>
-      <ol>{timeline.milestones.map(({ label, at }) => <li key={label}>{label} · <time dateTime={at}>{at}</time></li>)}</ol>
+      <ol>{timeline.milestones.map(({ label, at }) => <li key={`${label}:${at}`}>{label} · <time dateTime={at}>{formatDateTimeDhaka(at)}</time></li>)}</ol>
     </details>}
   </section>;
 }

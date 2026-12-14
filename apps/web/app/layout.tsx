@@ -11,8 +11,8 @@ const kanit = Kanit({
 });
 
 export const metadata: Metadata = {
-  title: "Block-Insure Fabric",
-  description: "Permissioned insurance workflows on Hyperledger Fabric",
+  title: "Block-Insure",
+  description: "Consortium health insurance coordination, claims verification, and settlement platform.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

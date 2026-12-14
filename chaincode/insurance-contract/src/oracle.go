@@ -799,6 +799,11 @@ func (c *Contract) finalizeOracleRequest(ctx contractapi.TransactionContextInter
 		request.Status = "FAILED"
 		claim.Status = "ORACLE_FAILED"
 	}
+	if request.PolicyVersion == oracleV3Policy && claim.Status != "APPROVED" {
+		if err := routeMedicalV3Panel(ctx, claim, now); err != nil {
+			return err
+		}
+	}
 	if usesMedicalApprovalCertificates(ctx) && claim.Status == "APPROVED" && request.AuditPeriodID != "" {
 		claim.Status = "MEDICAL_AUDIT_PENDING"
 	}
@@ -842,18 +847,26 @@ func (c *Contract) FinalizeOracleTimeout(ctx contractapi.TransactionContextInter
 	} else if _, err := requireIdentity(ctx, "InsurerMSP", "insurerAdmin"); err != nil {
 		return nil, err
 	}
-	if request.Status != "PENDING" {
+	waiting := request.PolicyVersion == oracleV3Policy && request.EvidenceRound == 2 && request.Status == medicalWaitingPayment
+	if request.Status != "PENDING" && !waiting {
 		return request, nil
 	}
 	txTime, err := ledgerNow(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read transaction timestamp: %w", err)
 	}
-	revealDeadline, _ := time.Parse(time.RFC3339, request.RevealDeadline)
+	revealDeadline, parseErr := time.Parse(time.RFC3339Nano, request.RevealDeadline)
+	if request.PolicyVersion == oracleV3Policy && parseErr != nil {
+		return nil, fmt.Errorf("invalid Oracle v3 deadline")
+	}
 	if !txTime.After(revealDeadline) {
 		return nil, fmt.Errorf("Oracle request %s has not timed out", requestID)
 	}
-	if claim.Status != "ORACLE_PENDING" || claim.Version != request.ClaimVersion || claim.CurrentOracleRequestID != request.ID {
+	expectedStatus := "ORACLE_PENDING"
+	if waiting {
+		expectedStatus = "REQUEST_EVIDENCE"
+	}
+	if claim.Status != expectedStatus || claim.Version != request.ClaimVersion || claim.CurrentOracleRequestID != request.ID {
 		return nil, fmt.Errorf("Oracle request %s is stale for claim %s", requestID, claim.ID)
 	}
 	now, err := ledgerTimestamp(ctx)

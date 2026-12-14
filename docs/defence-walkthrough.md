@@ -1,5 +1,25 @@
 # Defence walkthrough for the retained LevelDB ledger
 
+## Current readback examples — sequence 6 and v3
+
+Start with the [sequence-6 checklist](defence-checklist.md), run the history
+top-up and use the [exact UI steps](scenario-cookbook.md). The following
+retained claims show the expected outcomes without another ledger write.
+
+| Route | Existing evidence to open | What to point out |
+| --- | --- | --- |
+| Verified payment | `medical-1cc852c6-5045-46d0-80ad-ecec06375ac3` | Evidence window at block 1600, Bank start at 1602, automatic approval at 1607 and settlement at 1609. Open the certificate and independently verified dossier. |
+| No payment | `medical-0700f4a3-0719-4cbd-97d1-2b0b4747d47f` on sequence 6, plus the earlier live Phase 3 panel decision | Block 1581 opened the window and block 1582 admitted the unpaid claim to review. Use the Phase 3 close-out to show the subsequent panel decision. |
+| High risk or tariff breach | Phase 3 direct-panel demonstration | Show the model or tariff reason on the review card and proceed to the sealed ballot workflow. |
+| Corrected appeal | Phase 3 corrected appeal demonstration | Compare the rejected and corrected version, the evidence wait, panel resolution and settlement. |
+
+The 180-second window is a protocol wait. Show the separate receipt, model,
+request and claim versions, along with the settled dossier, while it runs.
+[Sequence 6 evidence](results/ml-phase4b-closeout-2026-12-01.md) ·
+[Phase 3 case IDs and outcomes](results/ml-phase3-history-closeout-2026-11-30.md)
+
+## Historical walkthrough — chaincode 1.9.0 and sequence 4
+
 The retained 24 November seed uses `insurance-dev-lite-190` and chaincode
 1.9.0. Verify the committed sequence and exact package against the
 [dev-lite profile](../scripts/profiles/dev-lite-190.json) and five-peer

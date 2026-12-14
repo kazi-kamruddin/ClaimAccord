@@ -29,7 +29,7 @@ export function Field({ label, children, className, ...props }: ComponentPropsWi
   </label>;
 }
 
-const fieldControl = "min-h-11 w-full min-w-0 rounded-lg border border-solid border-line bg-input px-3 py-2 font-interface text-sm text-foreground placeholder:text-muted hover:border-line-hover focus:border-focus disabled:cursor-not-allowed disabled:opacity-60";
+const fieldControl = "min-h-11 w-full min-w-0 rounded-lg border border-solid border-line bg-input px-3 py-2 font-interface text-sm text-foreground placeholder:font-interface placeholder:font-normal placeholder:text-muted hover:border-line-hover focus:border-focus disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Input({ className, ...props }: ComponentPropsWithRef<"input">) {
   return <input {...props} className={cn(fieldControl, className)} />;

@@ -28,6 +28,7 @@ import { findSection, overviewSection, sectionForOperation, sectionHref, section
 import { StatusBadge } from "@/components/status-badge";
 import { PremiumCenter } from "@/components/premium-center";
 import { BankDesk } from "@/components/bank-desk";
+import { OracleGovernance } from "./oracle-governance";
 import { PremiumOperations } from "@/components/premium-operations";
 import { Button, Field, Input, Select, Textarea } from "./ui/controls";
 import { BentoCard, Callout, EmptyState, KeyValue, KeyValueRow, MonoHash, SectionHeader, Skeleton, TelemetryDot } from "./ui/surfaces";
@@ -37,6 +38,7 @@ import { decryptEvidenceBytes, encryptEvidenceBytes, sha256Hex } from "@/lib/evi
 import { createEvidenceRecovery, restoreEvidenceRecovery } from "@/lib/evidence/recovery";
 import { recoverableTransactions } from "@/lib/workflows/recoverable";
 import { pendingPremiumKey, readSavedAction, parseSavedAction, saveAction, savedActionKey, type SavedWorkflowAction } from "@/lib/workflows/saved-action";
+import { formatEnumLabel, formatModelLabel, organizationLabel } from "@/lib/ui/labels";
 
 type AssetType = "partner-agreement" | "hospital-invoice" | "package" | "policy" | "claim" | "evidence" | "evidence-batch" | "evidence-grant" | "verification" | "decision" | "review" | "appeal" | "fraud-assessment" | "settlement" | "access" | "claim-history" | "account" | "bank-transfer" | "mandate" | "premium-payment" | "premium-adjustment" | "collection" | "benefit-plan" | "beneficiaries" | "benefit-request" | "liability" | "oracle-snapshot" | "oracle-request" | "oracle-commitment" | "oracle-result" | "oracle-history" | "privacy-credential" | "privacy-presentation";
 type NotificationItem = { id: string; title: string; message: string; assetId: string; blockNumber: string };
@@ -64,10 +66,10 @@ const accountGroups: ReadonlyArray<{
   description: string;
   accountIds: readonly DemoAccountId[];
 }> = [
-  { label: "Insurance", description: "Coverage ownership and insurer governance", accountIds: ["insurer-admin", "policyholder-1"] },
-  { label: "Hospital network", description: "Independent institutional invoice registers", accountIds: ["hospital-officer", "hospital-officer-2", "hospital-officer-3", "hospital-officer-4", "hospital-officer-5"] },
-  { label: "Independent review", description: "Certificate-bound fixed-quorum decisions", accountIds: ["auditor", "auditor-2", "auditor-3", "auditor-4", "auditor-5", "auditor-6"] },
-  { label: "Banking", description: "External payment execution and reconciliation", accountIds: ["bank-officer"] },
+  { label: "Insurance", description: "Coverage administration and policyholder accounts", accountIds: ["insurer-admin", "policyholder-1"] },
+  { label: "Hospital network", description: "Provider billing and patient intake portals", accountIds: ["hospital-officer", "hospital-officer-2", "hospital-officer-3", "hospital-officer-4", "hospital-officer-5"] },
+  { label: "Independent review", description: "Quorum-based claims auditing panel", accountIds: ["auditor", "auditor-2", "auditor-3", "auditor-4", "auditor-5", "auditor-6"] },
+  { label: "Banking", description: "Payment collection and settlement desk", accountIds: ["bank-officer"] },
 ];
 
 const roleLabels: Record<DemoAccount["role"], string> = {
@@ -92,7 +94,7 @@ const commandTemplates = {
     ["Request Oracle verification", { operation: "requestOracleVerification", requestId: "oracle-request-1", claimId: "claim-1", snapshotId: "registry-demo-v1", modelVersion: "model-v1", modelHash: "c".repeat(64), assignedOracleIdsJson: '["oracle1","oracle2","oracle3"]', requiredConfirmations: 2, commitDeadline: "2026-09-09T12:00:00Z", revealDeadline: "2026-09-09T12:10:00Z" }],
     ["Route Oracle failure", { operation: "routeOracleFailureToReview", requestId: "oracle-request-1", reviewId: "review-1", assignedAuditorIdsJson: '["auditor1","auditor2","auditor3","auditor4"]', approvalThreshold: 3, rejectionThreshold: 2, deadline: "2026-09-12T12:00:00Z" }],
     ["Open review", { operation: "openClaimReview", claimId: "claim-1", reviewId: "review-1", assignedAuditorIdsJson: '["auditor1","auditor2","auditor3","auditor4"]', approvalThreshold: 3, rejectionThreshold: 2, deadline: "2026-09-09T12:00:00Z" }],
-    ["Authorize settlement", { operation: "authorizeSettlement", settlementId: "settlement-1", claimId: "claim-1", sourceAccountId: "bank-insurer-premium", destinationAccountId: "showcase-customer-account" }],
+    ["Authorize settlement", { operation: "authorizeSettlement", settlementId: "settlement-1", claimId: "claim-1", sourceAccountId: "bank-insurer-premium", destinationAccountId: "" }],
   ],
   policyholder: [
     ["Submit claim", { operation: "submitClaim", id: "claim-1", policyId: "policy-1", hospitalId: "hospital-demo", hospitalInvoiceId: "invoice-1", amountMinor: 8500000, incidentDate: "2026-06-15", descriptionHash: hash }],
@@ -196,8 +198,12 @@ export function WorkspaceClient({
   const [documentType, setDocumentType] = useState("DISCHARGE_SUMMARY");
   const [contentHash, setContentHash] = useState("");
   const [ciphertext, setCiphertext] = useState<File | null>(null);
-  const [uploadNotice, setUploadNotice] = useState<{ pending: boolean; message: string } | null>(null);
-  const uploadPending = uploadNotice?.pending === true;
+  const [uploadNotice, setUploadNotice] = useState<{ kind: "success" | "pending" | "error"; message: string } | null>(null);
+  const uploadPending = uploadNotice?.kind === "pending";
+  const [signInError, setSignInError] = useState("");
+  const [manualPaymentNotice, setManualPaymentNotice] = useState<{ error: boolean; message: string } | null>(null);
+  const [retrievalNotice, setRetrievalNotice] = useState<{ error: boolean; message: string } | null>(null);
+  const [oracleLoading, setOracleLoading] = useState(false);
   const [plaintextEvidence, setPlaintextEvidence] = useState<File | null>(null);
   const [evidencePassphrase, setEvidencePassphrase] = useState("");
   const [evidencePassphraseConfirmation, setEvidencePassphraseConfirmation] = useState("");
@@ -340,7 +346,7 @@ export function WorkspaceClient({
     setBusy(true);
     try {
       const body = await responseJson(await fetch("/api/internal/events/sync", { method: "POST" }));
-      setOutput(`Indexed ${body.processed} new Fabric events; projection now contains ${body.totalEvents}.`);
+      setOutput(`Indexed ${body.processed} new ledger events; projection now contains ${body.totalEvents}.`);
       await refreshNotifications();
       if (account?.role === "bankOfficer") await refreshBankCommunications();
     } catch (error) {
@@ -355,7 +361,7 @@ export function WorkspaceClient({
     try {
       setResearchSnapshot(await responseJson(await fetch("/api/research/snapshot", { cache: "no-store" })));
     } catch (error) {
-      setOutput(error instanceof Error ? error.message : "Research snapshot failed");
+      setOutput(error instanceof Error ? error.message : "Unable to load analytics snapshot");
     } finally {
       setBusy(false);
     }
@@ -363,12 +369,14 @@ export function WorkspaceClient({
 
   async function refreshOracleOperations() {
     setBusy(true);
+    setOracleLoading(true);
     try {
       setOracleOperations(await responseJson(await fetch("/api/operations/oracles", { cache: "no-store" })));
     } catch (error) {
       setOutput(error instanceof Error ? error.message : "Oracle operations health failed");
     } finally {
       setBusy(false);
+      setOracleLoading(false);
     }
   }
 
@@ -396,6 +404,7 @@ export function WorkspaceClient({
 
   async function login(accountId: string) {
     setBusy(true);
+    setSignInError("");
     try {
       const body = await responseJson(await fetch("/api/auth/demo-login", {
         method: "POST",
@@ -410,7 +419,9 @@ export function WorkspaceClient({
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign(`/workspace/${workspaceForAccount(signedInAccount)}`);
     } catch (error) {
-      setOutput(error instanceof Error ? error.message : "Sign-in failed");
+      const message = error instanceof Error ? error.message : "Sign-in failed";
+      setSignInError(message);
+      setOutput(message);
     } finally {
       setBusy(false);
     }
@@ -528,6 +539,7 @@ export function WorkspaceClient({
 
   async function requestPremiumOtp() {
     setBusy(true);
+    setManualPaymentNotice(null);
     try {
       const externalReferenceHash = await sha256Hex(new TextEncoder().encode(manualPayment.externalReference.trim()));
       const body = await responseJson(await fetch("/api/banking/otp", {
@@ -538,9 +550,15 @@ export function WorkspaceClient({
           amountMinor: bdtToMinor(manualPayment.amountBdt), externalReferenceHash }),
       }));
       setManualPayment((current) => ({ ...current, challengeId: body.challengeId, demoCode: body.demoCode ?? "", otp: body.demoCode ?? "" }));
-      setOutput(body.demoCode ? `Demo OTP ${body.demoCode} expires at ${body.expiresAt}.` : `OTP challenge created and delivered by the configured adapter; expires at ${body.expiresAt}.`);
+      const message = body.demoCode
+        ? `One-time verification code ${body.demoCode} expires at ${body.expiresAt}.`
+        : `OTP challenge created and delivered to your email; expires at ${body.expiresAt}.`;
+      setManualPaymentNotice({ error: false, message });
+      setOutput(message);
     } catch (error) {
-      setOutput(error instanceof Error ? error.message : "OTP request failed");
+      const message = error instanceof Error ? error.message : "OTP request failed";
+      setManualPaymentNotice({ error: true, message });
+      setOutput(message);
     } finally {
       setBusy(false);
     }
@@ -548,6 +566,7 @@ export function WorkspaceClient({
 
   async function submitManualPremium() {
     setBusy(true);
+    setManualPaymentNotice(null);
     try {
       if (!account) throw new Error("Sign in before authorizing a payment.");
       if (!manualPayment.challengeId) throw new Error("Request an OTP first.");
@@ -571,12 +590,20 @@ export function WorkspaceClient({
       }));
       setOutput(JSON.stringify(body.result, null, 2));
       if (["SETTLED", "BOUNCED"].includes(body.result?.status)) localStorage.removeItem(pendingKey);
-      setManualPayment((current) => ({ ...current, challengeId: "", otp: "", demoCode: "", externalReference: "" }));
+      if (body.result?.status === "SETTLED") {
+        setManualPayment({ policyId: "", sourceAccountId: "", destinationAccountId: "bank-insurer-premium", transferId: "", paymentId: "", periodStartDate: "", periodEndDate: "", amountBdt: "", externalReference: "", challengeId: "", otp: "", demoCode: "", sourceLabel: "" });
+        setManualPaymentNotice({ error: false, message: "Premium payment settled cleanly." });
+      } else {
+        setManualPayment((current) => ({ ...current, challengeId: "", otp: "", demoCode: "", externalReference: "" }));
+        setManualPaymentNotice({ error: body.result?.status === "BOUNCED", message: `Payment status: ${formatEnumLabel(String(body.result?.status ?? "SUBMITTED"))}.` });
+      }
       await refreshDashboard();
       // The premium panel and insurance card hold their own copies of the policy.
       window.dispatchEvent(new Event("block-insure:coverage-changed"));
     } catch (error) {
-      setOutput(error instanceof Error ? error.message : "Premium payment failed");
+      const message = error instanceof Error ? error.message : "Premium payment failed";
+      setManualPaymentNotice({ error: true, message });
+      setOutput(message);
     } finally {
       setBusy(false);
     }
@@ -584,6 +611,7 @@ export function WorkspaceClient({
 
   async function recoverManualPremium() {
     setBusy(true);
+    setManualPaymentNotice(null);
     try {
       if (!account) throw new Error("Sign in before recovering a payment.");
       const key = pendingPremiumKey(deployment, account.id, ledgerProvisioningId);
@@ -593,8 +621,23 @@ export function WorkspaceClient({
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...JSON.parse(saved), recoverOnly: true }),
       }));
       setOutput(JSON.stringify(outcome, null, 2));
-      if (["SETTLED", "BOUNCED"].includes(outcome.status)) { localStorage.removeItem(key); await refreshDashboard(); }
-    } catch (error) { setOutput(error instanceof Error ? error.message : "Payment recovery unavailable"); }
+      if (outcome.status === "SETTLED") {
+        localStorage.removeItem(key);
+        setManualPayment({ policyId: "", sourceAccountId: "", destinationAccountId: "bank-insurer-premium", transferId: "", paymentId: "", periodStartDate: "", periodEndDate: "", amountBdt: "", externalReference: "", challengeId: "", otp: "", demoCode: "", sourceLabel: "" });
+        setManualPaymentNotice({ error: false, message: "Saved payment settled cleanly." });
+        await refreshDashboard();
+      } else if (outcome.status === "BOUNCED") {
+        localStorage.removeItem(key);
+        setManualPaymentNotice({ error: true, message: "Saved payment was returned." });
+        await refreshDashboard();
+      } else {
+        setManualPaymentNotice({ error: false, message: `Saved payment status: ${formatEnumLabel(String(outcome.status ?? "PENDING"))}.` });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Payment recovery unavailable";
+      setManualPaymentNotice({ error: true, message });
+      setOutput(message);
+    }
     finally { setBusy(false); }
   }
 
@@ -614,16 +657,18 @@ export function WorkspaceClient({
       const response = await fetch("/api/evidence", { method: "POST", body: form });
       definitivelyRejected = response.status >= 400 && response.status < 500;
       const body = await responseJson(response);
-      setUploadNotice({ pending: body.status === "PENDING_RECONCILIATION", message: body.status === "PENDING_RECONCILIATION"
+      const isPending = body.status === "PENDING_RECONCILIATION";
+      setUploadNotice({ kind: isPending ? "pending" : "success", message: isPending
         ? "Registration is unresolved. Keep this page open and retry the original ciphertext; do not re-encrypt or change its identifiers."
-        : "Ciphertext is linked to the current claim version on Fabric." });
+        : "Ciphertext is linked to the current claim version on the ledger." });
       setOutput(JSON.stringify(body, null, 2));
       await refreshDashboard();
     } catch (error) {
       const pending = uploadStarted && !definitivelyRejected;
-      setUploadNotice({ pending, message: pending
+      const message = pending
         ? "Upload outcome unresolved. Keep this page open and retry the original ciphertext without changing its identifiers."
-        : error instanceof Error ? error.message : "Evidence upload failed" });
+        : error instanceof Error ? error.message : "Evidence upload failed";
+      setUploadNotice({ kind: pending ? "pending" : "error", message });
       setOutput(error instanceof Error ? error.message : "Evidence upload failed");
     } finally {
       setBusy(false);
@@ -672,6 +717,7 @@ export function WorkspaceClient({
 
   async function restoreEvidenceKey() {
     setRetrieving(true);
+    setRetrievalNotice(null);
     try {
       if (!recoveryFile || recoveryFile.size > 16_384) throw new Error("Select a recovery file of at most 16 KiB.");
       const recovered = await restoreEvidenceRecovery(await recoveryFile.text(), restorePassword);
@@ -679,13 +725,20 @@ export function WorkspaceClient({
       setRetrievalPassphrase(recovered.passphrase);
       setDecryptedEvidence(null);
       setRestorePassword("");
-      setOutput(`Recovery key restored for ${recovered.evidenceId}. Retrieve the original ciphertext to verify and decrypt it.`);
-    } catch (error) { setOutput(error instanceof Error ? error.message : "Recovery file could not be opened"); }
+      const message = `Recovery key restored for ${recovered.evidenceId}. Retrieve the original ciphertext to verify and decrypt it.`;
+      setRetrievalNotice({ error: false, message });
+      setOutput(message);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Recovery file could not be opened";
+      setRetrievalNotice({ error: true, message });
+      setOutput(message);
+    }
     finally { setRetrieving(false); }
   }
 
   async function retrieveEvidence() {
     setRetrieving(true);
+    setRetrievalNotice(null);
     setDecryptedEvidence(null);
     try {
       const id = retrievalEvidenceId.trim();
@@ -717,11 +770,15 @@ export function WorkspaceClient({
         accessId: response.headers.get("x-evidence-access-id") ?? "", reviewId: response.headers.get("x-evidence-medical-review-id") ?? "" };
       setDecryptedEvidence(next);
       setRetrievalPassphrase("");
-      setOutput(`Evidence ${id} decrypted locally and matched its Fabric content hash.`);
+      const message = `Evidence ${id} decrypted locally and matched its ledger content hash.`;
+      setRetrievalNotice({ error: false, message });
+      setOutput(message);
       await refreshDashboard();
     } catch (error) {
       setDecryptedEvidence(null);
-      setOutput(error instanceof Error ? error.message : "Evidence retrieval failed");
+      const message = error instanceof Error ? error.message : "Evidence retrieval failed";
+      setRetrievalNotice({ error: true, message });
+      setOutput(message);
     } finally {
       setRetrieving(false);
     }
@@ -730,14 +787,21 @@ export function WorkspaceClient({
   async function confirmMedicalReadiness() {
     if (!decryptedEvidence?.reviewId || !decryptedEvidence.accessId) return;
     setBusy(true);
+    setRetrievalNotice(null);
     try {
       const response = await fetch("/api/medical/review", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "confirm", reviewId: decryptedEvidence.reviewId, evidenceId: decryptedEvidence.id,
           accessId: decryptedEvidence.accessId, contentHash: decryptedEvidence.digest }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message);
-      setOutput("Decryption confirmed for the current medical review. Refresh the case to see readiness.");
-    } catch (error) { setOutput(error instanceof Error ? error.message : "Decryption confirmation failed"); }
+      const message = "Decryption confirmed for the current medical review. Refresh the case to see readiness.";
+      setRetrievalNotice({ error: false, message });
+      setOutput(message);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Decryption confirmation failed";
+      setRetrievalNotice({ error: true, message });
+      setOutput(message);
+    }
     finally { setBusy(false); }
   }
 
@@ -776,13 +840,14 @@ export function WorkspaceClient({
                     </svg>
                   </span>
                   <strong>{candidate.displayName}</strong>
-                  <span className="accountIdentity">{candidate.organization}{"subjectId" in candidate ? ` · ${candidate.subjectId}` : ""}</span>
+                  <span className="accountIdentity">{organizationLabel(candidate.organization)}{"subjectId" in candidate && !candidate.subjectId.endsWith("-demo") ? ` · ${candidate.subjectId}` : ""}</span>
                 </button>;
               })}
             </div>
           </section>)}
           </div>
-          {output !== readyOutput && <p aria-live="polite" className="signInStatus" role="status">{output}</p>}
+          {signInError && <p className="formError" role="alert">{signInError}</p>}
+          {!signInError && output !== readyOutput && <p aria-live="polite" className="signInStatus" role="status">{output}</p>}
         </section>}
         {!onboardingEnabled && !demoAuthEnabled && <p>Sign-in is unavailable for this deployment.</p>}
       </section>
@@ -851,7 +916,7 @@ export function WorkspaceClient({
           {dashboard.queue.length === 0 ? <EmptyState className="emptyState">Nothing is waiting for you.</EmptyState> : <div className="queueList">
             {visible("queue", dashboard.queue).map((item) => <div className="queueItem" key={item.id}>
               <div>
-                <div className="queueTitle"><strong>{item.title}</strong><StatusBadge status={item.status} label={item.status.replaceAll("_", " ")} /></div>
+                <div className="queueTitle"><strong>{item.title}</strong><StatusBadge status={item.status} /></div>
                 <p>{item.detail}</p>
               </div>
               {item.command && <button type="button" onClick={() => { if (item.command) prepare({ command: item.command, revision: Date.now() }); }}>{item.commandLabel}</button>}
@@ -867,7 +932,7 @@ export function WorkspaceClient({
               else goTo("claims");
             }}>
               <span><strong>{claim.id}</strong><small>{claim.policyId}</small></span>
-              <StatusBadge status={claim.status} label={claim.status.replaceAll("_", " ")} />
+              <StatusBadge status={claim.status} />
             </button>)}
             {showMore("recent", dashboard.recentClaims.length, "claims")}
           </div>}
@@ -880,13 +945,13 @@ export function WorkspaceClient({
     <div className="cardHeading">
       <h2>Recent activity</h2>
       <div className="medicalButtonGroup">
-        {account.role === "insurerAdmin" && <button type="button" className="secondary button" disabled={busy} onClick={synchronizeEvents}>Synchronise events</button>}
+        {account.role === "insurerAdmin" && <button type="button" className="secondary button" disabled={busy} onClick={synchronizeEvents}>Synchronize events</button>}
         <button type="button" className="textButton" disabled={busy} onClick={refreshNotifications}>Refresh</button>
       </div>
     </div>
-    <p className="cardNote">{eventCheckpoint === "Not synchronized" ? "Events have not been synchronised yet." : `Synchronised to ${eventCheckpoint.toLowerCase()}.`}</p>
+    <p className="cardNote">{eventCheckpoint === "Not synchronized" ? "Events have not been synchronized yet." : `Synchronized to ${eventCheckpoint.replace(/^block\s+/i, "ref #").toLowerCase()}.`}</p>
     {notifications.length === 0 ? <EmptyState className="emptyState">No recent activity.</EmptyState> : <div className="recentList">{visible("activity", notifications, 8).map((item) => (
-      <div className="queueItem" key={item.id}><div><strong>{item.title}</strong><p>{item.assetId || item.message}</p></div><StatusBadge status="BLOCK" label={`Block ${item.blockNumber}`} tone="neutral" /></div>
+      <div className="queueItem" key={item.id}><div><strong>{item.title}</strong><p>{item.assetId || item.message}</p></div><StatusBadge status="RECORDED" label={`Ref #${item.blockNumber}`} tone="neutral" /></div>
     ))}{showMore("activity", notifications.length, "events", 8)}</div>}
   </BentoCard>;
 
@@ -899,7 +964,7 @@ export function WorkspaceClient({
     {bankCommunications.length === 0 ? <EmptyState className="emptyState">No notifications have been sent yet.</EmptyState> : <div className="recentList">{visible("communications", bankCommunications, 8).map((item) => (
       <div className="queueItem" key={item.id}>
         <div><strong>{item.title}</strong><p>{item.assetId} · {money(item.amountMinor, item.currency || "BDT")}</p><small>{item.recipient || "Recipient pending"}{item.error ? ` · ${item.error}` : ""}</small></div>
-        <StatusBadge status={item.status} label={item.status} />
+        <StatusBadge status={item.status} />
       </div>
     ))}{showMore("communications", bankCommunications.length, "notifications", 8)}</div>}
   </article>;
@@ -909,47 +974,48 @@ export function WorkspaceClient({
     <p className="cardNote">Figures are calculated from the current ledger state.</p>
     <div className="evidenceActions">
       <button type="button" className="primary button" disabled={busy} onClick={refreshResearchSnapshot}>Load metrics</button>
-      <a className="secondary button" href="/research">Open full report</a>
-      <a className="secondary button" download href="/api/research/snapshot?download=1">Download snapshot</a>
+      <a className="secondary button" href="/research">Open analytics dashboard</a>
+      <a className="secondary button" download href="/api/research/snapshot?download=1">Export snapshot</a>
     </div>
     {researchSnapshot && <div className="metricGrid" style={{ marginTop: 16 }}>
-      <div className="metricCard"><span>Policies / claims</span><strong>{researchSnapshot.portfolio.policies} / {researchSnapshot.portfolio.claims}</strong><small>On the ledger</small></div>
+      <div className="metricCard"><span>Policies / claims</span><strong>{researchSnapshot.portfolio.policies} / {researchSnapshot.portfolio.claims}</strong><small>Active &amp; historical</small></div>
       <div className="metricCard"><span>Reviews / appeals</span><strong>{researchSnapshot.adjudication.reviewRounds} / {researchSnapshot.adjudication.appeals}</strong><small>Review rounds</small></div>
-      <div className="metricCard"><span>Fraud assessments</span><strong>{researchSnapshot.fraudDecisionSupport.assessments}</strong><small>{researchSnapshot.fraudDecisionSupport.advisoryOnly ? "Advisory only" : "Check boundary"}</small></div>
+      <div className="metricCard"><span>Risk assessments</span><strong>{researchSnapshot.fraudDecisionSupport.assessments}</strong><small>{researchSnapshot.fraudDecisionSupport.advisoryOnly ? "Advisory triage" : "Authority review"}</small></div>
       <div className="metricCard"><span>Evidence grants / access</span><strong>{researchSnapshot.evidenceGovernance.grants} / {researchSnapshot.evidenceGovernance.accesses}</strong><small>{researchSnapshot.evidenceGovernance.grantBackedAccesses} by grant</small></div>
       <div className="metricCard"><span>Credentials / proofs</span><strong>{researchSnapshot.privacyPreservingVerification.credentials} / {researchSnapshot.privacyPreservingVerification.presentations}</strong><small>{researchSnapshot.privacyPreservingVerification.privacyBoundOracleRequests} verification requests</small></div>
     </div>}
-    {researchSnapshot && <p className="cardNote" style={{ marginTop: 14 }}>Schema {researchSnapshot.provenance.ledgerSchemaVersion} · {researchSnapshot.provenance.indexedEvents} events · snapshot <code>{researchSnapshot.reproducibilityHash.slice(0, 16)}…</code></p>}
+    {researchSnapshot && <p className="cardNote" style={{ marginTop: 14 }}>Schema v{researchSnapshot.provenance.ledgerSchemaVersion} · {researchSnapshot.provenance.indexedEvents} indexed events · snapshot <code>{researchSnapshot.reproducibilityHash.slice(0, 16)}…</code></p>}
   </article>;
 
   const oracleCard = <article className="workCard workCardWide">
     <div className="cardHeading">
       <h2>Oracle verification</h2>
-      <button type="button" className="primary button" disabled={busy} onClick={refreshOracleOperations}>Refresh status</button>
+      <button type="button" className="primary button" disabled={busy || oracleLoading} aria-busy={oracleLoading} onClick={refreshOracleOperations}>{oracleLoading ? "Refreshing…" : "Refresh status"}</button>
     </div>
-    <p className="cardNote">Three independent Oracle workers check each claim against the Hospital record. Two matching results are required; anything else goes to auditor review.</p>
+    <p className="cardNote">Three independent verification nodes check each claim against the hospital record. Two matching outcomes are required for automated clearance; exceptions route to auditor review.</p>
+    {!oracleOperations && <p className="cardNote">Select <strong>Refresh status</strong> to load live verification node telemetry.</p>}
     {oracleOperations && <>
-      <p className="cardNote">Oracle quorum {oracleOperations.oracleQuorumAvailable ? "available" : "unavailable"} · Full roster {oracleOperations.oracleRosterReady ? "ready" : "incomplete"}</p>
+      <p className="cardNote">Verification quorum {oracleOperations.oracleQuorumAvailable ? "available" : "unavailable"} · Full node roster {oracleOperations.oracleRosterReady ? "ready" : "incomplete"}</p>
       <div className="metricGrid" style={{ marginTop: 16 }}>
         <div className="metricCard"><span>Requests / pending</span><strong>{oracleOperations.metrics.requests} / {oracleOperations.metrics.pending}</strong><small>Verification requests</small></div>
-        <div className="metricCard"><span>Agreements</span><strong>{oracleOperations.metrics.agreements}</strong><small>Matching results</small></div>
-        <div className="metricCard"><span>Conflicts / timeouts</span><strong>{oracleOperations.metrics.conflicts} / {oracleOperations.metrics.timeouts}</strong><small>Sent to auditors</small></div>
+        <div className="metricCard"><span>Agreements</span><strong>{oracleOperations.metrics.agreements}</strong><small>Matching outcomes</small></div>
+        <div className="metricCard"><span>Conflicts / timeouts</span><strong>{oracleOperations.metrics.conflicts} / {oracleOperations.metrics.timeouts}</strong><small>Routed to auditors</small></div>
       </div>
       <div className="queueList" style={{ marginTop: 14 }}>{oracleOperations.workers.map((worker) => <div className="queueItem" key={worker.oracleId}>
-        <div><div className="queueTitle"><strong>{worker.label} · {worker.oracleId}</strong><StatusBadge status={worker.status} /></div><p>{worker.registrySource} · snapshot {worker.registrySnapshotId || "unavailable"} v{worker.registryVersion} · model {worker.modelVersion || "unavailable"}</p>{worker.registryDatasetId && <small>{worker.registryDatasetId}@{worker.registryDatasetVersion} · transform {worker.registryTransformationVersion} · input {worker.registryInputSha256?.slice(0, 12)}…</small>}<small>Block {worker.lastProcessedBlock ?? "—"} · request {worker.lastProcessedRequestId ?? "—"} · {worker.lastProcessingLatencyMs ?? "—"} ms</small>{worker.lastError && <p className="evidenceWarning">{worker.lastError}</p>}</div>
+        <div><div className="queueTitle"><strong>{worker.label}</strong><StatusBadge status={worker.status} /></div><p>{worker.registrySource} · snapshot v{worker.registryVersion} · model {formatModelLabel(worker.modelVersion || "unavailable")}</p><small>Ref #{worker.lastProcessedBlock ?? "—"} · request {worker.lastProcessedRequestId ?? "—"} · {worker.lastProcessingLatencyMs ?? "—"} ms</small>{worker.lastError && <p className="formError" role="alert">{worker.lastError}</p>}</div>
         <span>{worker.counts.commitments} commit / {worker.counts.reveals} reveal</span>
       </div>)}</div>
     </>}
   </article>;
 
   const accountCards = dashboard?.accountCards && dashboard.accountCards.length > 0 ? <section className="workCardWide" aria-labelledby="bank-accounts-heading">
-    <h2 id="bank-accounts-heading" className="sectionSubheading">{account.role === "bankOfficer" ? "Accounts held at this Bank" : "Your bank accounts"}</h2>
+    <h2 id="bank-accounts-heading" className="sectionSubheading">{account.role === "bankOfficer" ? "Bank partner accounts" : "Your bank accounts"}</h2>
     <div className="bankAccountGrid">
       {visible("accounts", dashboard.accountCards).map((bankAccount) => <article className="bankAccountCard" key={bankAccount.id}>
         <span>{bankAccount.accountType === "INSURER" ? "Corporate settlement account" : bankAccount.label || "Customer account"}</span>
         <strong>{bankAccount.maskedAccount || "**** **** ****"}</strong>
         <b>{money(bankAccount.balanceMinor)}</b>
-        <small>{bankAccount.id} · {bankAccount.status}</small>
+        <div className="reviewSummaryRow"><small>{bankAccount.id}</small><StatusBadge status={bankAccount.status} /></div>
       </article>)}
     </div>
     {showMore("accounts", dashboard.accountCards.length, "accounts")}
@@ -957,12 +1023,12 @@ export function WorkspaceClient({
 
   const savedActionBlock = <>
     {savedSnapshot && !savedAction && <p className="formError workCardWide" role="alert">Saved action storage is unavailable or invalid. Nothing new will be sent until browser storage is usable.</p>}
-    {savedAction && <article className="workCard workCardWide savedActionCard" aria-label="Saved workflow action">
+    {savedAction && <article className="workCard workCardWide" aria-label="Saved workflow action">
       <div className="reviewSummaryRow">
         <h2>Recover saved action</h2>
         <StatusBadge status={savedAction.state ?? "PENDING"} />
       </div>
-      <p>{workflowFormDefinitions[savedAction.command.operation].label} · {savedAction.state ?? "Outcome unresolved"}. Check this action before submitting another one.</p>
+      <p>{workflowFormDefinitions[savedAction.command.operation].label}. Check this action before submitting another one.</p>
       <div className="evidenceActions">
         <button type="button" className="primary button" disabled={busy} onClick={() => submitWorkflow(savedAction.command, true)}>Check saved action</button>
         {["INVALID", "REJECTED", "NOT_SUBMITTED"].includes(savedAction.state ?? "") && <button type="button" className="secondary button" disabled={busy} onClick={() => {
@@ -1017,13 +1083,14 @@ export function WorkspaceClient({
       <div className="evidenceFields">
         <label>Six-digit OTP<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={manualPayment.otp} onChange={(event) => updateManualPayment("otp", event.target.value.replace(/\D/g, ""))} /></label>
       </div>
-      {manualPayment.demoCode && <p className="evidenceWarning">Local demo delivery code: <strong>{manualPayment.demoCode}</strong></p>}
+      {manualPayment.demoCode && <p className="statusSuccess">One-time verification code: <strong>{manualPayment.demoCode}</strong></p>}
       <div className="evidenceActions" style={{ marginTop: 14 }}>
         <button type="button" className="secondary button" disabled={busy || !manualPayment.policyId || !manualPayment.sourceAccountId} onClick={requestPremiumOtp}>Email OTP</button>
         <button type="button" className="primary button" disabled={busy || !manualPayment.challengeId || manualPayment.otp.length !== 6} onClick={submitManualPremium}>Authorize premium</button>
         <button type="button" className="secondary button" disabled={busy} onClick={recoverManualPremium}>Recover saved payment</button>
       </div>
     </div>}
+    {manualPaymentNotice && <p className={manualPaymentNotice.error ? "formError" : "statusSuccess"} role={manualPaymentNotice.error ? "alert" : "status"}>{manualPaymentNotice.message}</p>}
   </BentoCard>;
 
   const statementCard = <BentoCard className="workCard workCardWide">
@@ -1040,7 +1107,7 @@ export function WorkspaceClient({
   const lookupCard = <BentoCard className="workCard" id="ledger-tools">
     <h2>Find ledger asset</h2>
     <Field label="Asset type">
-      <Select value={assetType} onChange={(event) => setAssetType(event.target.value as AssetType)}>
+      <Select value={assetType} onChange={(event) => { setAssetType(event.target.value as AssetType); setAssetId(""); }}>
         {account.role === "hospitalOfficer" ? <>
           <option value="hospital-invoice">Hospital invoice</option>
           <option value="partner-agreement">Insurer agreement</option>
@@ -1070,9 +1137,9 @@ export function WorkspaceClient({
         </>}
       </Select>
     </Field>
-    <Field label="Asset ID"><Input spellCheck={false} autoComplete="off" value={assetId} onChange={(event) => setAssetId(event.target.value)} placeholder="claim-1" /></Field>
+    <Field label="Asset ID"><Input spellCheck={false} autoComplete="off" value={assetId} onChange={(event) => setAssetId(event.target.value)} placeholder={`e.g. ${assetType}-1`} /></Field>
     <div className="queryActions">
-      <button type="button" className="primary button" disabled={busy || assetType === "access"} onClick={queryAsset}>Find by ID</button>
+      <button type="button" className="primary button" disabled={busy || assetType === "access" || !assetId.trim()} onClick={queryAsset}>Find by ID</button>
       <button type="button" className="secondary button" disabled={busy || assetType === "claim-history" || assetType === "oracle-history"} onClick={listAssets}>List all allowed</button>
     </div>
   </BentoCard>;
@@ -1080,23 +1147,23 @@ export function WorkspaceClient({
   const connectionCard = <BentoCard className="workCard connectionCard">
     <h2>Connection details</h2>
     <KeyValue className="connectionDetails">
-      <KeyValueRow term="Organisation"><code>{account.organization}</code></KeyValueRow>
+      <KeyValueRow term="Organization">{organizationLabel(account.organization)}</KeyValueRow>
       <KeyValueRow term="Role">{roleLabels[account.role]}</KeyValueRow>
-      <KeyValueRow term="Channel"><MonoHash value={deployment.split("/")[0]} /></KeyValueRow>
-      <KeyValueRow term="Chaincode"><MonoHash value={deployment.split("/")[1]} /></KeyValueRow>
+      <KeyValueRow term="Network channel"><MonoHash value={deployment.split("/")[0]} /></KeyValueRow>
+      <KeyValueRow term="Contract version"><MonoHash value={deployment.split("/")[1]} /></KeyValueRow>
     </KeyValue>
   </BentoCard>;
 
   const consoleCard = <article className="workCard workCardWide advancedCard">
-    <h2>JSON command console</h2>
-    <p className="cardNote">Submit a raw ledger command. The forms on the other pages cover day-to-day work.</p>
+    <h2>Direct ledger console</h2>
+    <p className="cardNote">Execute structured ledger payloads directly. Standard operational pages cover routine workflows.</p>
     <details>
       <summary>Open console</summary>
       <div className="templateButtons">
         {templates.map(([label, template]) => <button type="button" key={label} onClick={() => setCommand(JSON.stringify(template, null, 2))}>{label}</button>)}
       </div>
-      <Textarea aria-label="Command JSON payload" value={command} onChange={(event) => setCommand(event.target.value)} placeholder="Select a command template" spellCheck={false} />
-      <button type="button" className="primary button" disabled={busy || !command} onClick={submitCommand}>Submit raw command</button>
+      <Textarea className="codeConsole" aria-label="Command JSON payload" value={command} onChange={(event) => setCommand(event.target.value)} placeholder="Select a command template" spellCheck={false} />
+      <button type="button" className="primary button" disabled={busy || !command} onClick={submitCommand}>Submit command</button>
     </details>
   </article>;
 
@@ -1122,14 +1189,15 @@ export function WorkspaceClient({
       <button type="button" className="primary button" disabled={busy || encrypting || !ciphertext} onClick={uploadEvidence}>{uploadPending ? "Retry original ciphertext" : "Store ciphertext and record reference"}</button>
       {recoveryDownload && <a className="secondary button" href={recoveryDownload.url} download={recoveryDownload.name}>Download recovery key</a>}
     </div>
-    {uploadPending && uploadNotice && <Callout className="pendingFreezeBanner" tone="pending" role="status">
+    {uploadNotice?.kind === "pending" && <Callout className="pendingFreezeBanner" tone="pending" role="status">
       <strong>Upload awaiting retry. The claim and evidence fields are locked until it completes.</strong>
       <p>{uploadNotice.message}</p>
     </Callout>}
-    {!uploadPending && uploadNotice && <p className="evidenceWarning" role="status">{uploadNotice.message}</p>}
+    {uploadNotice?.kind === "success" && <p className="statusSuccess" role="status">{uploadNotice.message}</p>}
+    {uploadNotice?.kind === "error" && <p className="formError" role="alert">{uploadNotice.message}</p>}
     <p className="cardNote" style={{ marginTop: 16 }}>{medicalReview
       ? "For a clarification or appeal, use the document type shown on the case."
-      : "An appeal accepts only the APPEAL_DOCUMENT recorded with it."}</p>
+      : "An appeal accepts only the appeal supporting document registered with it."}</p>
     <p className="evidenceWarning">Keep the passphrase, or download the recovery key and remember its backup password. Without either, the file cannot be recovered.</p>
   </BentoCard>;
 
@@ -1137,18 +1205,19 @@ export function WorkspaceClient({
     <h2 id="retrieve-evidence">Retrieve and decrypt evidence</h2>
     <p className="cardNote">Access is checked and recorded on the ledger. The file is decrypted only in this browser.</p>
     <div className="evidenceFields">
-      <label>Evidence ID<input spellCheck={false} autoComplete="off" disabled={retrieving} value={retrievalEvidenceId} onChange={(event) => { setRetrievalEvidenceId(event.target.value); setDecryptedEvidence(null); }} placeholder="evidence-1" /></label>
-      <label>Grant ID (optional)<input spellCheck={false} autoComplete="off" disabled={retrieving} value={retrievalGrantId} onChange={(event) => { setRetrievalGrantId(event.target.value); setDecryptedEvidence(null); }} placeholder="grant-1" /></label>
-      <label>Evidence passphrase<input type="password" autoComplete="current-password" value={retrievalPassphrase} onChange={(event) => setRetrievalPassphrase(event.target.value)} /></label>
-      <label>Recovery key file<input type="file" accept=".bifkey,application/json" onChange={(event) => setRecoveryFile(event.target.files?.[0] ?? null)} /></label>
-      <label>Backup password<input type="password" autoComplete="current-password" value={restorePassword} onChange={(event) => setRestorePassword(event.target.value)} /></label>
+      <label>Evidence ID<input spellCheck={false} autoComplete="off" disabled={retrieving || busy} value={retrievalEvidenceId} onChange={(event) => { setRetrievalEvidenceId(event.target.value); setDecryptedEvidence(null); }} placeholder="evidence-1" /></label>
+      <label>Grant ID (optional)<input spellCheck={false} autoComplete="off" disabled={retrieving || busy} value={retrievalGrantId} onChange={(event) => { setRetrievalGrantId(event.target.value); setDecryptedEvidence(null); }} placeholder="grant-1" /></label>
+      <label>Evidence passphrase<input type="password" autoComplete="current-password" disabled={retrieving || busy} value={retrievalPassphrase} onChange={(event) => setRetrievalPassphrase(event.target.value)} /></label>
+      <label>Recovery key file<input type="file" accept=".bifkey,application/json" disabled={retrieving || busy} onChange={(event) => setRecoveryFile(event.target.files?.[0] ?? null)} /></label>
+      <label>Backup password<input type="password" autoComplete="current-password" disabled={retrieving || busy} value={restorePassword} onChange={(event) => setRestorePassword(event.target.value)} /></label>
     </div>
     <div className="evidenceActions">
-      <button type="button" className="primary button" disabled={busy || retrieving} onClick={retrieveEvidence}>{retrieving ? "Retrieving…" : "Retrieve and decrypt"}</button>
-      <button type="button" className="secondary button" disabled={busy || retrieving || !recoveryFile} onClick={restoreEvidenceKey}>Restore recovery key</button>
+      <button type="button" className="primary button" disabled={busy || retrieving} aria-busy={retrieving} onClick={retrieveEvidence}>{retrieving ? "Retrieving…" : "Retrieve and decrypt"}</button>
+      <button type="button" className="secondary button" disabled={busy || retrieving || !recoveryFile} aria-busy={retrieving} onClick={restoreEvidenceKey}>Restore recovery key</button>
       {decryptedEvidence && <a className="secondary button" download={decryptedEvidence.name} href={decryptedEvidence.url}>Download verified plaintext</a>}
-      {medicalReview && decryptedEvidence?.reviewId && <button type="button" className="secondary button" disabled={busy} onClick={confirmMedicalReadiness}>Confirm decryption for this review</button>}
+      {medicalReview && decryptedEvidence?.reviewId && <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={confirmMedicalReadiness}>Confirm decryption for this review</button>}
     </div>
+    {retrievalNotice && <p className={retrievalNotice.error ? "formError" : "statusSuccess"} role={retrievalNotice.error ? "alert" : "status"}>{retrievalNotice.message}</p>}
     {medicalReview && decryptedEvidence && (account.role === "policyholder" || account.role === "auditor") &&
       <MedicalOCR key={decryptedEvidence.accessId} file={decryptedEvidence.blob} evidenceId={decryptedEvidence.id} accessId={decryptedEvidence.accessId} />}
     {medicalReview && decryptedEvidence && account.role === "auditor" && <ReceiptReview key={decryptedEvidence.accessId}
@@ -1233,12 +1302,12 @@ export function WorkspaceClient({
       content = <div className="workGrid">{intakeCard}{reviewCard}{auditPeriodCard}{guidedForm}</div>; break;
     case "policyholder:profile":
       content = customerAccount ? <CustomerPortal key={account.id} memberId={customerAccount} view="profile" />
-        : <p className="emptyState">A profile is available to registered customers.</p>; break;
+        : <EmptyState>A profile is available to registered customers.</EmptyState>; break;
     case "hospitalOfficer:intake":
       content = <div className="workGrid">{guidedForm}</div>; break;
     case "hospitalOfficer:registry":
       content = devLite ? <div className="workGrid"><OracleGovernance role="hospitalOfficer" fallback={<MedicalRegistryControls role="hospitalOfficer" />} />{auditPeriodCard}</div>
-        : <p className="emptyState">Registry approvals are not used on this network.</p>; break;
+        : <EmptyState>Registry approvals are not used on this network.</EmptyState>; break;
     case "bankOfficer:accounts":
       content = <div className="workGrid">{accountCards}<BankDesk show="links" />{guidedForm}</div>; break;
     case "bankOfficer:collections":
@@ -1259,8 +1328,8 @@ export function WorkspaceClient({
           <div><strong>{account.displayName}</strong><small>{identityLine}</small></div>
         </div>
         <div className="sidebarContext">
-          <span><TelemetryDot />{account.organization}</span>
-          <MonoHash value={deployment.split("/")[0]} />
+          <span><TelemetryDot />{organizationLabel(account.organization)}</span>
+          <span>Consortium network · Connected</span>
         </div>
         <details className="sidebarSections" open>
           <summary>
@@ -1321,4 +1390,3 @@ export function WorkspaceClient({
     </div>
   );
 }
-import { OracleGovernance } from "./oracle-governance";

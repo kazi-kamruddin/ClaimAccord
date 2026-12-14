@@ -1,0 +1,483 @@
+{
+  "binding": {
+    "claimId": "claim-v3-test",
+    "claimVersion": 1,
+    "hospitalId": "hospital-a",
+    "invoiceId": "invoice-anchor",
+    "amountMinor": 15000,
+    "serviceDate": "2029-02-04",
+    "invoicePayloadHash": "7ddecda435c96e6bb03d9a8447a580514f2b7a400fad8399b1e11a63579f5485",
+    "receiptPayloadHash": "6902d7fc05dff752f911e9b0a14a6aaa291b7b746b72a17b88b73ea021286551"
+  },
+  "invoicePrivate": "{\"fixture\":\"episode\"}",
+  "receiptPrivate": "{\"fixture\":\"receipt\"}",
+  "requestedAt": "2029-02-05T08:01:00Z",
+  "facts": {
+    "invoiceIssued": {
+      "status": "PASS",
+      "evidence": [
+        "invoice-row"
+      ]
+    },
+    "licenceActiveOnServiceDate": {
+      "status": "PASS",
+      "evidence": [
+        "licence-row"
+      ]
+    },
+    "serviceAccredited": {
+      "status": "PASS",
+      "evidence": [
+        "accreditation-row"
+      ]
+    },
+    "tariffBand": {
+      "status": "PASS",
+      "evidence": [
+        "tariff-row"
+      ]
+    },
+    "receiptConsistent": {
+      "status": "PASS",
+      "evidence": [
+        "receipt-row"
+      ]
+    },
+    "paymentOccurred": {
+      "status": "PASS",
+      "evidence": [
+        "payment-row"
+      ]
+    }
+  },
+  "issuers": {
+    "S-A": {
+      "issuerId": "S-A",
+      "kind": "HOSPITAL_HIS",
+      "keyVersion": 1,
+      "ed25519PublicKey": "MCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+      "status": "ACTIVE",
+      "validFrom": "2029-01-01T00:00:00Z",
+      "validUntil": "2030-01-01T00:00:00Z",
+      "controlDomain": "S-A",
+      "hospitalId": "hospital-a",
+      "authorizedFacts": [
+        "invoiceIssued"
+      ]
+    },
+    "S-B": {
+      "issuerId": "S-B",
+      "kind": "REGULATOR",
+      "keyVersion": 1,
+      "ed25519PublicKey": "MCowBQYDK2VwAyEAgTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+      "status": "ACTIVE",
+      "validFrom": "2029-01-01T00:00:00Z",
+      "validUntil": "2030-01-01T00:00:00Z",
+      "controlDomain": "S-B",
+      "hospitalId": "",
+      "authorizedFacts": [
+        "licenceActiveOnServiceDate",
+        "serviceAccredited",
+        "tariffBand"
+      ]
+    },
+    "S-C": {
+      "issuerId": "S-C",
+      "kind": "CLAIMANT_RECEIPT",
+      "keyVersion": 1,
+      "ed25519PublicKey": "MCowBQYDK2VwAyEA7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E",
+      "status": "ACTIVE",
+      "validFrom": "2029-01-01T00:00:00Z",
+      "validUntil": "2030-01-01T00:00:00Z",
+      "controlDomain": "S-C",
+      "hospitalId": "",
+      "authorizedFacts": [
+        "receiptConsistent"
+      ]
+    },
+    "S-D": {
+      "issuerId": "S-D",
+      "kind": "PAYMENT",
+      "keyVersion": 1,
+      "ed25519PublicKey": "MCowBQYDK2VwAyEAypOsFwUYcHHWe4PH_w7-gQjo7EUwV113JoeTM9vavnw",
+      "status": "ACTIVE",
+      "validFrom": "2029-01-01T00:00:00Z",
+      "validUntil": "2030-01-01T00:00:00Z",
+      "controlDomain": "S-D",
+      "hospitalId": "",
+      "authorizedFacts": [
+        "paymentOccurred"
+      ]
+    }
+  },
+  "feeds": {
+    "S-A": {
+      "issuerId": "S-A",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "issuedAt": "2029-02-05T08:00:00.000Z",
+      "records": [
+        {
+          "envelope": {
+            "issuerId": "S-A",
+            "keyVersion": 1,
+            "recordId": "invoice-row",
+            "originId": "origin-invoice-row",
+            "derivedFrom": [],
+            "effectiveAt": "2029-02-05T08:00:00.000Z",
+            "bindingHash": "1a19498bf4bae4c83adf175d83c12c2f927584bb5e8ceab898bc6fa28b602316",
+            "payloadHash": "7ddecda435c96e6bb03d9a8447a580514f2b7a400fad8399b1e11a63579f5485",
+            "predicateHash": "329efd127b7f1754ad5a4fa458b12409c1944ab4391ca0a7768a401d291bf492",
+            "signature": "UVDPEcJVrSKhsU-lKiaXpcGGXJMLe34fAaxrgNqDXjHI9pCbcITM9elWFx9SITR0CFLD_eq-aVnQ1xQMfo9qDg"
+          },
+          "payload": {
+            "claimId": "claim-v3-test",
+            "claimVersion": 1,
+            "hospitalId": "hospital-a",
+            "invoiceId": "invoice-anchor",
+            "service": "DIAGNOSTIC",
+            "serviceDate": "2029-02-04",
+            "billMinor": 15000,
+            "invoiceNumber": "INVOICE-1",
+            "kind": "INVOICE",
+            "invoiceHash": "52d6e3de4fa0dcc29946695f93940c3e7f26f30e1e39f4b1a49ad98839112786",
+            "invoiceDate": "2029-02-04",
+            "admissionDate": "2029-02-04",
+            "dischargeDate": "2029-02-04",
+            "diagnosisCode": "R51"
+          }
+        }
+      ],
+      "merkleRoot": "7c2d559f5a2a3ad99f7a476f551294b88f350ab3a571f0b162587cc721559179",
+      "coverageHash": "27462a99b23cbe28952d7f0ed11bc27eb4e5d21b5ff21628e199054d420150ef",
+      "anchorSignature": "neTtk-NVJAaopUZxXZ_Bp-2ucHI_SenVZiYvRMgGmuosdrHd20coooc31K0oi59bVivxMWbj64RmSu0pGqXUBA"
+    },
+    "S-B": {
+      "issuerId": "S-B",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "issuedAt": "2029-02-05T08:00:00.000Z",
+      "records": [
+        {
+          "envelope": {
+            "issuerId": "S-B",
+            "keyVersion": 1,
+            "recordId": "accreditation-row",
+            "originId": "origin-accreditation-row",
+            "derivedFrom": [],
+            "effectiveAt": "2029-02-05T08:00:00.000Z",
+            "bindingHash": "5b1ad69111e0aa528f1348cbfc23c25a0d1b7f98045419add86bbedb74de7ce7",
+            "payloadHash": "fab7bbc6d4cfe9e3233ec337c59e8579c8ae52b2e63c5e040bcfbdf20290dce8",
+            "predicateHash": "fab7bbc6d4cfe9e3233ec337c59e8579c8ae52b2e63c5e040bcfbdf20290dce8",
+            "signature": "wVs-8HRcY-udybzOgEGV_2_oxSmD88Imt3nTWP4Dhgc7SJeIwSispN19UcAHaJJt50wHN44X72Dpm5R6NsrRBg"
+          },
+          "payload": {
+            "hospitalId": "hospital-a",
+            "service": "DIAGNOSTIC",
+            "validFrom": "2029-01-01",
+            "validUntil": "2030-01-01",
+            "kind": "ACCREDITATION",
+            "status": "ACCREDITED"
+          }
+        },
+        {
+          "envelope": {
+            "issuerId": "S-B",
+            "keyVersion": 1,
+            "recordId": "licence-row",
+            "originId": "origin-licence-row",
+            "derivedFrom": [],
+            "effectiveAt": "2029-02-05T08:00:00.000Z",
+            "bindingHash": "bbeb8521fd4c4965444649dde2d22fc5c0fcc15c4c2295067d6b84a770df26dc",
+            "payloadHash": "14c40928675f821883779e740d4f43e4ad0f3f9178f78ae033af51177af8b9a4",
+            "predicateHash": "14c40928675f821883779e740d4f43e4ad0f3f9178f78ae033af51177af8b9a4",
+            "signature": "DEBI_sPkOuUK8keSAdFJsgeveByvFQ_eCwjdO4LNbZaU4Jw2tHqC7dsFRsLXvzHJhbNtZYFyyS-GTQe8dCtgDg"
+          },
+          "payload": {
+            "hospitalId": "hospital-a",
+            "service": "DIAGNOSTIC",
+            "validFrom": "2029-01-01",
+            "validUntil": "2030-01-01",
+            "kind": "LICENCE",
+            "status": "ACTIVE"
+          }
+        },
+        {
+          "envelope": {
+            "issuerId": "S-B",
+            "keyVersion": 1,
+            "recordId": "tariff-row",
+            "originId": "origin-tariff-row",
+            "derivedFrom": [],
+            "effectiveAt": "2029-02-05T08:00:00.000Z",
+            "bindingHash": "761382316e1dbc90ac81831a9acbda96b8284c7252056bb82c5ff34724307531",
+            "payloadHash": "df247864a9b2d07446f791790183501e86af416382320c90a1a7ba6f16fa986d",
+            "predicateHash": "df247864a9b2d07446f791790183501e86af416382320c90a1a7ba6f16fa986d",
+            "signature": "vJS7_Jln9QDP6yd7rs1eOWVL61ozSRxK2HpS3zCBVVFujpauoUyq59SGnvE-8hw_64uyJtsch5Ff3a6nZg-7AA"
+          },
+          "payload": {
+            "hospitalId": "hospital-a",
+            "service": "DIAGNOSTIC",
+            "validFrom": "2029-01-01",
+            "validUntil": "2030-01-01",
+            "kind": "TARIFF",
+            "bandMinMinor": 10000,
+            "bandMaxMinor": 20000
+          }
+        }
+      ],
+      "merkleRoot": "3e001b31c9dce07a3f32f3c771de2510e2b94cf0ecfdf2ea1e4cc72310cb10c4",
+      "coverageHash": "7cb65150afce3fe6b3d0b9f1d985fdfb44c9793759f49dca24d898972bcc15fa",
+      "anchorSignature": "tuW6CtBX_5vGIDazkDGW1MI96QMcg4CIw9Iz1FlTPMNE-6ncysxjGsHm-GAhRk_8TL1EJm-p3pPw2ysMn83aBg"
+    },
+    "S-C": {
+      "issuerId": "S-C",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "issuedAt": "2029-02-05T08:00:00.000Z",
+      "records": [
+        {
+          "envelope": {
+            "issuerId": "S-C",
+            "keyVersion": 1,
+            "recordId": "receipt-row",
+            "originId": "origin-receipt-row",
+            "derivedFrom": [
+              "invoice-row"
+            ],
+            "effectiveAt": "2029-02-05T08:00:00.000Z",
+            "bindingHash": "3a41a146dd1b1e75a8a6d783ef37422f5e27b7f46e321d67a67e7db487d002ca",
+            "payloadHash": "6902d7fc05dff752f911e9b0a14a6aaa291b7b746b72a17b88b73ea021286551",
+            "predicateHash": "86143da0abb97b9f7f9ac57f5d3d8bc08a700ccd5774090793a851edb8b89a27",
+            "signature": "Fipc8q070Sr3xOWsG5Vwo_NCbVaE-cyNlEYPV_Z8VtwgHUN8UncHAblmN8WE-MlYtO3_Fc4VMI_5UxgeiqEWCQ"
+          },
+          "payload": {
+            "claimId": "claim-v3-test",
+            "claimVersion": 1,
+            "hospitalId": "hospital-a",
+            "invoiceId": "invoice-anchor",
+            "service": "DIAGNOSTIC",
+            "serviceDate": "2029-02-04",
+            "billMinor": 15000,
+            "invoiceNumber": "INVOICE-1",
+            "kind": "RECEIPT",
+            "invoiceRecordId": "invoice-row"
+          }
+        }
+      ],
+      "merkleRoot": "d620e8e248c135b8ebe63958626c54a06be591d72786c35370a4d128c9462239",
+      "coverageHash": "8dc7d603655b00613a3579467c330f04b952396de624a955f3f2e0eb39d7c572",
+      "anchorSignature": "o_qcPCDbJarl0VMwElq8y2hc6SKWz2x_Cdzf8ypejHWjMmA6ha34s-_p5gxyAjlaDLrdh2rWNNG84OW90zEOCg"
+    },
+    "S-D": {
+      "issuerId": "S-D",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "issuedAt": "2029-02-05T08:00:00.000Z",
+      "records": [
+        {
+          "envelope": {
+            "issuerId": "S-D",
+            "keyVersion": 1,
+            "recordId": "payment-row",
+            "originId": "origin-payment-row",
+            "derivedFrom": [],
+            "effectiveAt": "2029-02-05T08:00:00.000Z",
+            "bindingHash": "55c041a40e3ebaa68c46dbfda8b5920fe16155dc06de8af0bab7d406b0fb583f",
+            "payloadHash": "25d0a08af6d468961e85c8e8fb5716efd43fee6e56261c113fb4deadd75d06cc",
+            "predicateHash": "25d0a08af6d468961e85c8e8fb5716efd43fee6e56261c113fb4deadd75d06cc",
+            "signature": "_tNtS-5jivrKx2s0NafpTPtd_dy_tEjm1xFl0WR4El5FF9bzSB8XblH35I7-3AEANahGLb2EhImU2wr83CshCA"
+          },
+          "payload": {
+            "claimId": "claim-v3-test",
+            "claimVersion": 1,
+            "hospitalId": "hospital-a",
+            "invoiceId": "invoice-anchor",
+            "kind": "PAYMENT",
+            "paymentDate": "2029-02-04",
+            "paidMinor": 15000,
+            "status": "OCCURRED"
+          }
+        }
+      ],
+      "merkleRoot": "3f4e7a6351fb62456a4e57e7f0157ea8d67e972c6c1c17fcd7ff3276687a2e14",
+      "coverageHash": "89c0739ff3a4780ca31a9742c2fddfc40f245b5008e2495b8e0364d1e1e3adde",
+      "anchorSignature": "YrcZD3eCa_fQrgqcLc6rfjAE_Y_gELuNgcFgys5V0cg2Kuz63y1OYyZmvKg3GiUyRTF3YtFrlSIC-SwPiXTHCQ"
+    }
+  },
+  "anchors": {
+    "S-A": {
+      "issuerId": "S-A",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "root": "7c2d559f5a2a3ad99f7a476f551294b88f350ab3a571f0b162587cc721559179",
+      "effectiveAt": "2029-02-05T08:00:00.000Z",
+      "coverageHash": "27462a99b23cbe28952d7f0ed11bc27eb4e5d21b5ff21628e199054d420150ef",
+      "signature": "neTtk-NVJAaopUZxXZ_Bp-2ucHI_SenVZiYvRMgGmuosdrHd20coooc31K0oi59bVivxMWbj64RmSu0pGqXUBA",
+      "anchoredAt": "2029-02-05T08:01:00Z"
+    },
+    "S-B": {
+      "issuerId": "S-B",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "root": "3e001b31c9dce07a3f32f3c771de2510e2b94cf0ecfdf2ea1e4cc72310cb10c4",
+      "effectiveAt": "2029-02-05T08:00:00.000Z",
+      "coverageHash": "7cb65150afce3fe6b3d0b9f1d985fdfb44c9793759f49dca24d898972bcc15fa",
+      "signature": "tuW6CtBX_5vGIDazkDGW1MI96QMcg4CIw9Iz1FlTPMNE-6ncysxjGsHm-GAhRk_8TL1EJm-p3pPw2ysMn83aBg",
+      "anchoredAt": "2029-02-05T08:01:00Z"
+    },
+    "S-C": {
+      "issuerId": "S-C",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "root": "d620e8e248c135b8ebe63958626c54a06be591d72786c35370a4d128c9462239",
+      "effectiveAt": "2029-02-05T08:00:00.000Z",
+      "coverageHash": "8dc7d603655b00613a3579467c330f04b952396de624a955f3f2e0eb39d7c572",
+      "signature": "o_qcPCDbJarl0VMwElq8y2hc6SKWz2x_Cdzf8ypejHWjMmA6ha34s-_p5gxyAjlaDLrdh2rWNNG84OW90zEOCg",
+      "anchoredAt": "2029-02-05T08:01:00Z"
+    },
+    "S-D": {
+      "issuerId": "S-D",
+      "keyVersion": 1,
+      "feedVersion": 1,
+      "root": "3f4e7a6351fb62456a4e57e7f0157ea8d67e972c6c1c17fcd7ff3276687a2e14",
+      "effectiveAt": "2029-02-05T08:00:00.000Z",
+      "coverageHash": "89c0739ff3a4780ca31a9742c2fddfc40f245b5008e2495b8e0364d1e1e3adde",
+      "signature": "YrcZD3eCa_fQrgqcLc6rfjAE_Y_gELuNgcFgys5V0cg2Kuz63y1OYyZmvKg3GiUyRTF3YtFrlSIC-SwPiXTHCQ",
+      "anchoredAt": "2029-02-05T08:01:00Z"
+    }
+  },
+  "bundles": [
+    {
+      "envelope": {
+        "issuerId": "S-B",
+        "keyVersion": 1,
+        "recordId": "accreditation-row",
+        "originId": "origin-accreditation-row",
+        "derivedFrom": [],
+        "effectiveAt": "2029-02-05T08:00:00.000Z",
+        "bindingHash": "5b1ad69111e0aa528f1348cbfc23c25a0d1b7f98045419add86bbedb74de7ce7",
+        "payloadHash": "fab7bbc6d4cfe9e3233ec337c59e8579c8ae52b2e63c5e040bcfbdf20290dce8",
+        "predicateHash": "fab7bbc6d4cfe9e3233ec337c59e8579c8ae52b2e63c5e040bcfbdf20290dce8",
+        "signature": "wVs-8HRcY-udybzOgEGV_2_oxSmD88Imt3nTWP4Dhgc7SJeIwSispN19UcAHaJJt50wHN44X72Dpm5R6NsrRBg"
+      },
+      "feedVersion": 1,
+      "proof": {
+        "index": 0,
+        "size": 3,
+        "siblings": [
+          "a7a89720e1cb5d96f57564aaed587d76af7ca21fc17bc673a0f46bf151e612c5",
+          "96c5595df8e7efd117c0d61083e35bc5768c886690e3bfb45499393703c58155"
+        ]
+      }
+    },
+    {
+      "envelope": {
+        "issuerId": "S-A",
+        "keyVersion": 1,
+        "recordId": "invoice-row",
+        "originId": "origin-invoice-row",
+        "derivedFrom": [],
+        "effectiveAt": "2029-02-05T08:00:00.000Z",
+        "bindingHash": "1a19498bf4bae4c83adf175d83c12c2f927584bb5e8ceab898bc6fa28b602316",
+        "payloadHash": "7ddecda435c96e6bb03d9a8447a580514f2b7a400fad8399b1e11a63579f5485",
+        "predicateHash": "329efd127b7f1754ad5a4fa458b12409c1944ab4391ca0a7768a401d291bf492",
+        "signature": "UVDPEcJVrSKhsU-lKiaXpcGGXJMLe34fAaxrgNqDXjHI9pCbcITM9elWFx9SITR0CFLD_eq-aVnQ1xQMfo9qDg"
+      },
+      "feedVersion": 1,
+      "proof": {
+        "index": 0,
+        "size": 1,
+        "siblings": []
+      }
+    },
+    {
+      "envelope": {
+        "issuerId": "S-B",
+        "keyVersion": 1,
+        "recordId": "licence-row",
+        "originId": "origin-licence-row",
+        "derivedFrom": [],
+        "effectiveAt": "2029-02-05T08:00:00.000Z",
+        "bindingHash": "bbeb8521fd4c4965444649dde2d22fc5c0fcc15c4c2295067d6b84a770df26dc",
+        "payloadHash": "14c40928675f821883779e740d4f43e4ad0f3f9178f78ae033af51177af8b9a4",
+        "predicateHash": "14c40928675f821883779e740d4f43e4ad0f3f9178f78ae033af51177af8b9a4",
+        "signature": "DEBI_sPkOuUK8keSAdFJsgeveByvFQ_eCwjdO4LNbZaU4Jw2tHqC7dsFRsLXvzHJhbNtZYFyyS-GTQe8dCtgDg"
+      },
+      "feedVersion": 1,
+      "proof": {
+        "index": 1,
+        "size": 3,
+        "siblings": [
+          "bae850990722482408000de591f705e0256a56f10c73239fe56c2a2d3e33b96c",
+          "96c5595df8e7efd117c0d61083e35bc5768c886690e3bfb45499393703c58155"
+        ]
+      }
+    },
+    {
+      "envelope": {
+        "issuerId": "S-D",
+        "keyVersion": 1,
+        "recordId": "payment-row",
+        "originId": "origin-payment-row",
+        "derivedFrom": [],
+        "effectiveAt": "2029-02-05T08:00:00.000Z",
+        "bindingHash": "55c041a40e3ebaa68c46dbfda8b5920fe16155dc06de8af0bab7d406b0fb583f",
+        "payloadHash": "25d0a08af6d468961e85c8e8fb5716efd43fee6e56261c113fb4deadd75d06cc",
+        "predicateHash": "25d0a08af6d468961e85c8e8fb5716efd43fee6e56261c113fb4deadd75d06cc",
+        "signature": "_tNtS-5jivrKx2s0NafpTPtd_dy_tEjm1xFl0WR4El5FF9bzSB8XblH35I7-3AEANahGLb2EhImU2wr83CshCA"
+      },
+      "feedVersion": 1,
+      "proof": {
+        "index": 0,
+        "size": 1,
+        "siblings": []
+      }
+    },
+    {
+      "envelope": {
+        "issuerId": "S-C",
+        "keyVersion": 1,
+        "recordId": "receipt-row",
+        "originId": "origin-receipt-row",
+        "derivedFrom": [
+          "invoice-row"
+        ],
+        "effectiveAt": "2029-02-05T08:00:00.000Z",
+        "bindingHash": "3a41a146dd1b1e75a8a6d783ef37422f5e27b7f46e321d67a67e7db487d002ca",
+        "payloadHash": "6902d7fc05dff752f911e9b0a14a6aaa291b7b746b72a17b88b73ea021286551",
+        "predicateHash": "86143da0abb97b9f7f9ac57f5d3d8bc08a700ccd5774090793a851edb8b89a27",
+        "signature": "Fipc8q070Sr3xOWsG5Vwo_NCbVaE-cyNlEYPV_Z8VtwgHUN8UncHAblmN8WE-MlYtO3_Fc4VMI_5UxgeiqEWCQ"
+      },
+      "feedVersion": 1,
+      "proof": {
+        "index": 0,
+        "size": 1,
+        "siblings": []
+      }
+    },
+    {
+      "envelope": {
+        "issuerId": "S-B",
+        "keyVersion": 1,
+        "recordId": "tariff-row",
+        "originId": "origin-tariff-row",
+        "derivedFrom": [],
+        "effectiveAt": "2029-02-05T08:00:00.000Z",
+        "bindingHash": "761382316e1dbc90ac81831a9acbda96b8284c7252056bb82c5ff34724307531",
+        "payloadHash": "df247864a9b2d07446f791790183501e86af416382320c90a1a7ba6f16fa986d",
+        "predicateHash": "df247864a9b2d07446f791790183501e86af416382320c90a1a7ba6f16fa986d",
+        "signature": "vJS7_Jln9QDP6yd7rs1eOWVL61ozSRxK2HpS3zCBVVFujpauoUyq59SGnvE-8hw_64uyJtsch5Ff3a6nZg-7AA"
+      },
+      "feedVersion": 1,
+      "proof": {
+        "index": 2,
+        "size": 3,
+        "siblings": [
+          "bf63281024c123fbcec7285107b2fb19e36f1e8809672769890049627bc3a167",
+          "039db94ec44643d9b975be6ad25b0a4174b498bd0da099dc835468f0a2a41f56"
+        ]
+      }
+    }
+  ]
+}

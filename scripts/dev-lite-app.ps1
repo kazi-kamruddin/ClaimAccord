@@ -6,17 +6,26 @@
 param(
     [switch]$TwoOracles, [switch]$CouchDB, [switch]$Collections,
     [switch]$Email, [switch]$Onboarding, [switch]$Production, [switch]$ReadOnly, [switch]$Stop,
-    [switch]$R2Demo, [ValidateRange(1,3)][int]$Worker
+    [switch]$R2Demo, [switch]$CheckProduction, [ValidateRange(1,3)][int]$Worker,
+    [ValidateSet('Standard','LowMemory')][string]$MemoryProfile = 'Standard',
+    [string]$ProfilePath
 )
 $ErrorActionPreference = 'Stop'
+if (!$ProfilePath) { $ProfilePath = Join-Path $PSScriptRoot 'profiles/dev-lite-190.json' }
 if ($Onboarding -and $CouchDB) { throw '-Onboarding requires the LevelDB dev-lite profile.' }
 if ($ReadOnly -and ($Collections -or $Email)) { throw '-ReadOnly depends on local demo delivery and disables premium collection.' }
 if ($R2Demo -and ($CouchDB -or $TwoOracles -or $Email -or $Onboarding -or (-not $Production -and -not $Stop))) {
     throw '-R2Demo uses the supervised LevelDB production profile.'
 }
 if ($Worker -and -not $R2Demo) { throw '-Worker requires -R2Demo.' }
+if ($CheckProduction -and (-not $Production -or $Stop)) { throw '-CheckProduction requires -Production and excludes -Stop.' }
 $root = Split-Path -Parent $PSScriptRoot
-$definition = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json') | ConvertFrom-Json
+$definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
+$memoryProfileId = if ($MemoryProfile -eq 'LowMemory') { 'low-memory' } else { 'standard' }
+if ($R2Demo -and (-not $definition.r2Demo.memoryProfiles -or -not $definition.r2Demo.memoryProfiles.$memoryProfileId)) {
+    throw "Unsupported memory profile '$memoryProfileId' in $ProfilePath."
+}
+$paymentPublisher = $definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml'
 if ($definition.repoRoot) { $root = $definition.repoRoot }
 $profile = if ($CouchDB) { 'dev-lite-couchdb' } else { 'dev-lite' }
 $state = Join-Path $root "data/$profile"
@@ -72,6 +81,7 @@ if ($Production) {
     if ($newerSource) {
         throw "Standalone web build is older than $($newerSource.Name). Stop Fabric and rebuild before starting with -Production."
     }
+    if ($CheckProduction) { return }
     $env:PORT = "$port"
     $env:HOSTNAME = '127.0.0.1'
     $webArguments = @('scripts/start-standalone.mjs')
@@ -99,7 +109,10 @@ if ($Onboarding -and -not $ReadOnly) {
 $secretPath = Join-Path $state 'app-secrets.json'
 $secretNames = 'AUTH_SECRET','OTP_SECRET','ORACLE_REGISTRY_API_TOKEN','EVENT_WORKER_SECRET','FABRIC_MEDICAL_REVIEW_NOTE_KEY','FABRIC_MEDICAL_REVIEW_REASON_KEY','BANKING_WORKER_SECRET','EMAIL_GATEWAY_TOKEN'
 if ($Onboarding -or $R2Demo) { $secretNames += 'CUSTOMER_WALLET_KEY','CUSTOMER_PII_KEY' }
-if ($R2Demo) { $secretNames = @($secretNames | Where-Object { $_ -ne 'EMAIL_GATEWAY_TOKEN' }) }
+if ($R2Demo) {
+    $secretNames = @($secretNames | Where-Object { $_ -ne 'EMAIL_GATEWAY_TOKEN' })
+    if ($paymentPublisher -and -not $ReadOnly) { $secretNames += 'ORACLE_PAYMENT_PUBLISHER_TOKEN' }
+}
 $secret = [ordered]@{}
 if (Test-Path -LiteralPath $secretPath) {
     try { $settings = Get-Content -LiteralPath $secretPath -Raw | ConvertFrom-Json }
@@ -189,6 +202,7 @@ $env:ORACLE_E2_NODE_VERSION = $definition.nodeVersion
 if ($R2Demo) {
     $env:FABRIC_MEDICAL_SOURCE_PUBLISHER = if ($ReadOnly) { 'false' } else { 'true' }
     $env:ORACLE_R2_DEMO = 'true'
+    if ($paymentPublisher) { $env:ORACLE_PROVIDER_SHADOW_ENABLED = 'false' }
     $sourceUrls = @{}
     foreach ($ordinal in 1,2,3) {
         $ports = if ($ordinal -eq 2) { $definition.r2Demo.mirrorAdapterPorts } else { $definition.r2Demo.directAdapterPorts }
@@ -207,6 +221,8 @@ New-Item -ItemType Directory -Path $pidDirectory -Force | Out-Null
 $children = [Collections.Generic.List[object]]::new()
 $startedOnboardingCA = $false
 $keepChildren = $false
+$savedMemoryProfileEnv = [Environment]::GetEnvironmentVariable('FABRIC_MEMORY_PROFILE', 'Process')
+[Environment]::SetEnvironmentVariable('FABRIC_MEMORY_PROFILE', $memoryProfileId, 'Process')
 function Launch([string]$Name, [string]$Directory, [string[]]$Arguments) {
     $receipt = & node (Join-Path $PSScriptRoot 'start-background-node.mjs') --directory $Directory --stdout (Join-Path $logs "$stamp-$Name.out.log") --stderr (Join-Path $logs "$stamp-$Name.err.log") -- @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Could not start dev-lite $Name" }
@@ -222,7 +238,12 @@ function Launch([string]$Name, [string]$Directory, [string[]]$Arguments) {
 }
 
 function Start-WebApp {
-    Launch 'web' $web $webArguments
+    try {
+        $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = if ($R2Demo -and $paymentPublisher -and -not $ReadOnly) { $secret.ORACLE_PAYMENT_PUBLISHER_TOKEN } else { $null }
+        Launch 'web' $web $webArguments
+    } finally {
+        $env:ORACLE_PAYMENT_PUBLISHER_TOKEN = $null
+    }
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
         try {
             $health = Invoke-RestMethod "$env:APP_ORIGIN/api/fabric/health" -TimeoutSec 5
@@ -313,5 +334,6 @@ try {
             & docker stop $onboardingCa | Out-Null
             if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not stop the Insurer CA started by this controller.' }
         }
+        [Environment]::SetEnvironmentVariable('FABRIC_MEMORY_PROFILE', $savedMemoryProfileEnv, 'Process')
     }
 }

@@ -2,6 +2,7 @@ import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isIP } from "node:net";
+import { demoRateLimitsDisabled } from "../security/demo-limits";
 
 type Challenge = {
   policyId: string;
@@ -134,7 +135,7 @@ export class OtpChallengeStore {
     if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 30 || ttlSeconds > 900) {
       throw new Error("OTP TTL must be between 30 and 900 seconds");
     }
-    recordAttempt(this.sendAttempts, binding, ip, [3, 12], now);
+    if (!demoRateLimitsDisabled()) recordAttempt(this.sendAttempts, binding, ip, [3, 12], now);
     for (const [id, challenge] of this.challenges) {
       if (challenge.expiresAt <= now || (challenge.subjectId === binding.subjectId && challenge.policyId === binding.policyId)) this.challenges.delete(id);
     }
@@ -150,7 +151,7 @@ export class OtpChallengeStore {
 
   consume(challengeId: string, code: string, binding: OtpBinding, secret: string, now = Date.now(), ip = "unattributed") {
     return this.mutate(secret, () => {
-      recordAttempt(this.verifyAttempts, binding, ip, [15, 60], now);
+      if (!demoRateLimitsDisabled()) recordAttempt(this.verifyAttempts, binding, ip, [15, 60], now);
       return this.consumeInMemory(challengeId, code, binding, secret, now);
     });
   }

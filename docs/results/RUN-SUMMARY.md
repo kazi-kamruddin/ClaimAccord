@@ -1,6 +1,17 @@
 # Fabric 1.9.0 run summary
 
-## Current live verification — 29 November 2026 (Asia/Dhaka)
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The current evidence is the Phase 3 history run, Phase 4 measurements, Phase 4b package acceptance, and the finisher health and demo readbacks. The finisher closed at height 1669 with the stack stopped and six volumes.
+
+[Results register](../ml-v2/RESULTS_REGISTER.md) · [Runbook](../ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
+## Historical live verification — 29 November 2026 (Asia/Dhaka)
 
 The retained `insurance-dev-lite-190` deployment ran chaincode 1.9.0 at lifecycle sequence 4, DEMO revision 1, with web baseline `08ad400` and Tailwind CSS 4.3.5. The read-only pass held at height 406. The synthetic business pass advanced to 701, and the separate cold-start payout committed at block 716 with all five peers agreeing at height 717. Valid-write scans found no changes to protected public claim or policy keys. E3 was ACTIVE and the stack was stopped at closeout.
 

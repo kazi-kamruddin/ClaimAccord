@@ -1,5 +1,16 @@
 # Claim workflow verification
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+This model is the generic workflow baseline. Read the Oracle V3 model and its Phase 4b evidence for request pinning, payment evidence, predicate semantics and mutants.
+
+[Results register](../../docs/ml-v2/RESULTS_REGISTER.md) · [Runbook](../../docs/ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](../../docs/results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 ## Formal results used in the report
 
 Five TLC configurations passed on 25 November 2026 with Fabric stopped.

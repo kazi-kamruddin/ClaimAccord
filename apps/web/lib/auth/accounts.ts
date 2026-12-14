@@ -104,7 +104,7 @@ export const demoAccounts = {
   },
   "bank-officer": {
     id: "bank-officer",
-    displayName: "Bangladesh Demo Commercial Bank",
+    displayName: "Bangladesh Commercial Bank",
     organization: "BankMSP",
     role: "bankOfficer",
     subjectId: "bank-demo",
@@ -138,7 +138,7 @@ export function workspaceAccountForSession(session: Pick<Session, "accountId" | 
     return {
       id: session.accountId,
       role: "policyholder",
-      displayName: "Customer workspace",
+      displayName: "Policyholder Account",
       organization: "InsurerMSP",
       subjectId: session.subjectId,
     };

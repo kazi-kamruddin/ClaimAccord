@@ -1,5 +1,16 @@
 # Provider-risk advisory
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The supervised E4 launcher keeps experimental logistic provider shadow scoring disabled. The report below records the earlier shadow evidence for historical interpretation.
+
+[Results register](../ml-v2/RESULTS_REGISTER.md) · [Runbook](../ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 The unit of analysis is one Medicare provider. The label is the source
 dataset's weak `PotentialFraud` flag. The fixed hash-based provider split
 has 3,403 training, 461 calibration, 415 conformal, and 1,061 test providers.

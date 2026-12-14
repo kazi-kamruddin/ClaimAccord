@@ -6,6 +6,7 @@ import type { Contract } from "@hyperledger/fabric-gateway";
 import { withFabricContract } from "./gateway";
 import { submitJournaled } from "@/lib/workflows/operation-journal";
 import { medicalSourcePublisherEnabled, type PublishedSourcePin } from "@/lib/oracle/publish-medical-sources";
+import { assertWriteMemoryAvailable } from "./memory-profile";
 import type { FabricRole } from "./config";
 import type { MedicalEpisode, MedicalPreparation, MedicalQuote, MedicalRules } from "./medical";
 import type { MedicalClarification, MedicalEvidenceCheck, MedicalReviewCommand, MedicalReviewFacts } from "./medical-review";
@@ -63,8 +64,8 @@ function stringifyArguments(arguments_: Array<string | number>): string[] {
 
 function requireWritableLedger() {
   if (process.env.FABRIC_DEMO_READ_ONLY === "true") throw new Error("Ledger submissions are disabled for this verification run");
-  if (medicalSourcePublisherEnabled() && freemem() < 700 * 1024 * 1024) {
-    throw new Error("This demo needs at least 700 MB of available host memory to write to the ledger.");
+  if (medicalSourcePublisherEnabled()) {
+    assertWriteMemoryAvailable("Web Gateway", freemem());
   }
 }
 
@@ -973,10 +974,14 @@ export const ledger = {
     );
   },
 
+  medicalOracleProtocol() {
+    return evaluate<{ protocolVersion: string; policyVersion?: string }>("insurerAdmin", "ReadMedicalOracleProtocol");
+  },
+
   async supportsMedicalOracleV2() {
     if (process.env.FABRIC_CHANNEL_NAME !== "insurance-dev-lite-190") return false;
     try {
-      return (await evaluate<{ protocolVersion: string }>("insurerAdmin", "ReadMedicalOracleProtocol")).protocolVersion === "v2";
+      return (await this.medicalOracleProtocol()).protocolVersion === "v2";
     } catch {
       return false;
     }

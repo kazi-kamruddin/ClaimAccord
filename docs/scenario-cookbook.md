@@ -1,4 +1,38 @@
-# Session B scenario cookbook
+# Medical scenario cookbook
+
+Use `insurance-dev-lite-190`, the retained LevelDB profile, E4 and
+`verify-before-pay-v3`. Complete the [startup checklist](defence-checklist.md)
+and run the history top-up before submitting a claim. Select a synthetic
+customer with an active Diagnostics Care policy and no overlapping
+Hospital 2 episode. The ignored finisher pool is one source of eligible
+customers. Each first visit needs insurer association.
+
+## Shared intake and claim steps
+
+1. As **Hospital 2**, open **Intake** and choose **Save patient intake**. Use a new episode reference, revision 0, the BI member ID, the DIAGNOSTIC service, a diagnosis code and the original bill in poisha. Check that the service day is covered and that the episode and invoice dates agree with the receipt.
+2. As **Insurer**, open **Customers → Verify patient association**, select the saved episode revision and the customer, and submit. The association is scoped to the hospital and patient reference. Use a different non-overlapping episode date for the same customer on a later rehearsal.
+3. As **Customer**, open **Claims**, select the policy and episode, choose **Prepare claim and calculate reimbursement**, then **Accept statement and submit claim**. In **Documents**, encrypt and store the receipt. In the medical case choose **Confirm receipt details → Save private receipt summary**. Use the original bill and exact invoice reference.
+4. As **Insurer**, open **Claims → Start claim processing → Submit verified transaction**. Refresh **Load medical case**. Round 1 seals commitments for up to 15 seconds and allows up to 30 seconds to reveal. Two matching openings can finalize earlier.
+
+## Four routes
+
+| Route | Clicks and expected evidence |
+| --- | --- |
+| Verified payment | The Insurer case shows **Awaiting independent payment evidence** and a Dhaka-time deadline. As **Bank**, open **Payouts → Confirm patient payment**, enter the exact claim ID and version, and select **Submit bank instruction** before the 180-second deadline. The first-round model and source checks remain bound to the child. Refresh the Insurer case for **Automatic approval**. As **Insurer**, use **Prepare settlement → Find payout accounts → Submit verified transaction**. As **Bank**, open **Payouts** and execute the authorized payout. Read back **SETTLED**. |
+| No payment | Leave **Confirm patient payment** untouched. While the timer runs, show the prior Oracle decision, signed-source fact names, claim version and an already settled dossier. When the deadline passes, use **Close timed-out Oracle request** and follow the panel steps below. |
+| High risk or tariff breach | Use the recorded direct-panel evidence or an approved synthetic fixture with a known material tariff breach. Start claim processing and read the **Panel review** decision and its reason. Prepare the panel and show the sealed decision workflow. The evidence countdown belongs to the payment route. |
+| Corrected appeal | As **Customer**, load the rejected medical case. Describe the change in **What changed?**, supply the new appeal document or the corrected episode revision, and use **Calculate corrected reimbursement** for a corrected revision. Select **File medical appeal**. Verify the new version and association as **Insurer**, then restart claim processing. An otherwise eligible corrected claim can enter the evidence window. Its panel override remains in effect. Complete the panel and settle the approved corrected version through the Insurer and Bank. |
+
+For the panel, the Insurer selects **Prepare four-auditor review** and **Disclose facts to the audit panel**. The Customer grants the listed evidence when needed. Each assigned Auditor loads the case, selects **Acknowledge review facts**, and returns to the same browser for the ballot. The Insurer selects **Open voting**. Auditors choose the reason, select **Commit sealed ballot**, then select **Reveal sealed ballot** when enabled. Three approvals approve and two rejections reject. The retained DEMO defaults allow three minutes to prepare and two minutes to vote. Use the actual deadlines shown on the review card.
+
+## Recover from a stalled step
+
+- If the standalone build is stale, stop the stack, rebuild the web app once and restart. For automation, redirect the native supervisor's stdout and stderr to files. Use the command and memory gates in the [checklist](defence-checklist.md).
+- If a write is refused for memory, wait and check the active business-write floor (`700 MiB` in standard mode, or `600 MiB` when explicitly started with `-MemoryProfile LowMemory` / `FABRIC_MEMORY_PROFILE=low-memory`) before retrying. For a submitted or uncertain operation, read back the claim, request or settlement first. Run a new submit only when the ledger and operation receipt show the original did not commit.
+- If a source listener or worker is down, check `Status`, the launcher logs and the pinned request. Port 3414 is S-D. The 180-second deadline belongs to the claim version and remains fixed when Bank opens round 2.
+- Use the previously recorded panel and appeal claims if the live walkthrough runs long. The [walkthrough](defence-walkthrough.md) identifies them.
+
+## Historical cookbook instructions — R2 on sequence 4
 
 Run these recipes on the retained `insurance-dev-lite-190` LevelDB channel. Session A committed R2 at sequence 3, verified all five organizations, activated the six-auditor roster and set DEMO. Session C (26 November 2026) upgraded the same definition to sequence 4, which adds the late-commitment guards and keeps every recorded claim and setting. Check the latest journey outcomes before choosing cases. All recipe durations are **DEMO estimates** for prepared inputs and signed-in operators. Policy dates and audit-period dates use the real calendar. [R2 journey record](results/r2-journeys-2026-11-26.md) · [R2 timing design](oracle-v2/R2-DESIGN.md)
 
@@ -26,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Stop
 
 The launcher starts the retained orderer and five peers, waits for Insurer, Hospital and Oracle to see each other by Fabric discovery, checks all five definitions and local packages, starts the pinned ccaas server, then starts the source adapter and publisher, its mirror, three workers, and the production web app. `HEALTHY` shows seven required containers, three worker subjects, six adapter listeners, the web URL and a readable timing profile. Confirm `DEMO` and `BusinessMemoryReady : True` before a DEMO write. `Status` reports the timing profile from the ledger. The launcher refuses to run against the sequence-2 candidate state. [Profile](../scripts/profiles/dev-lite-190.json) · [R2 supervisor](../scripts/r2-demo.ps1)
 
-The read-only prerequisite check is `powershell -ExecutionPolicy Bypass -File .\scripts\dev-lite-preflight.ps1 -R2Demo`. Add `-Ledger` while the five peers are running. For health inspection, `Start -ReadOnly` starts the same retained runtime with ledger submission, publisher writes and Oracle event consumption disabled. Use ordinary `Start` for the claim recipes. Aim for 2,700 MiB of available Windows RAM before startup and at least 2 GiB free on C:. The launcher requires 700 MiB for a full start and business writes. Ledger readbacks require 500 MiB. [Read-only R2 audit](results/r2-journeys-2026-11-26.md#pre-freeze-readback)
+The read-only prerequisite check is `powershell -ExecutionPolicy Bypass -File .\scripts\dev-lite-preflight.ps1 -R2Demo`. Add `-Ledger` while the five peers are running. For health inspection, `Start -ReadOnly` starts the same retained runtime with ledger submission, publisher writes and Oracle event consumption disabled. Use ordinary `Start` for the claim recipes (or `Start -MemoryProfile LowMemory` on constrained 8 GB demo runs to lower the business-write floor from `700 MiB` to `600 MiB`). Aim for 2,700 MiB of available Windows RAM before startup and at least 2 GiB free on C:. The launcher defaults to the `700 MiB` business-write floor in standard mode (`600 MiB` only when `LowMemory` is explicitly selected). Ledger readbacks always require 500 MiB. [Read-only R2 audit](results/r2-journeys-2026-11-26.md#pre-freeze-readback)
 
 Open the workspace at [Block-Insure on loopback](http://127.0.0.1:3219/workspace). Keep the customer and staff in separate browser profiles. Prepare distinct auditor sessions for panel votes because each sealed ballot must be revealed from the browser that committed it. The regular start keeps automatic EFT scheduling off, so the EFT recipe can use the manual Insurer and Bank controls.
 

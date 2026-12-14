@@ -24,7 +24,9 @@ import type {
   Settlement,
 } from "@/lib/fabric/types";
 
-export type DashboardMetric = { label: string; value: number; hint: string };
+import { formatEnumLabel } from "@/lib/ui/labels";
+
+export type DashboardMetric = { label: string; value: number | string; hint: string };
 
 export type DashboardItem = {
   id: string;
@@ -125,7 +127,7 @@ export function buildRoleDashboard(
         { label: "Open benefits", value: visibleBenefits.filter((item) => !["PAID", "REJECTED"].includes(item.status)).length, hint: "governed benefit requests" },
         { label: "Active mandates", value: visibleMandates.filter((item) => item.status === "ACTIVE").length, hint: "bank-approved collections" },
       ],
-      queueTitle: "Your active coverage",
+      queueTitle: "Your policies",
       queue: [
         ...appeals.filter((appeal) => appeal.claimantId === subjectId && ["SUBMITTED", "HOSPITAL_VERIFIED", "ORACLE_PENDING", "UNDER_REVIEW"].includes(appeal.status)).map((appeal) => ({
           id: appeal.id,
@@ -133,7 +135,7 @@ export function buildRoleDashboard(
           detail: appeal.status === "SUBMITTED"
             ? "Correction submitted; awaiting claim processing"
             : ["HOSPITAL_VERIFIED", "ORACLE_PENDING"].includes(appeal.status)
-              ? "Oracle workers are checking the corrected invoice"
+              ? "Verification nodes are checking the corrected invoice"
               : "Oracle fallback is with the assigned independent auditors",
           status: appeal.status,
         })),
@@ -145,17 +147,29 @@ export function buildRoleDashboard(
           commandLabel: "Prepare appeal",
           command: { operation: "submitClaimAppeal", appealId: `appeal-${Date.now()}-${claim.id}`, claimId: claim.id },
         })),
-        ...ownedPolicies.map((policy) => ({
-        id: policy.id,
-        title: policy.id,
-        detail: `${money(policy.coverageLimitMinor)} coverage · ends ${policy.endDate}`,
-        status: policy.status,
-        commandLabel: policy.status === "ACTIVE" ? "Prepare claim" : "Manage coverage",
-        command: policy.status === "ACTIVE" ? {
-          operation: "submitClaim", id: `claim-${Date.now()}`, policyId: policy.id, hospitalId: "hospital-demo",
-          hospitalInvoiceId: "", amountMinor: 8500000, incidentDate: new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10), descriptionHash: "a".repeat(64),
-        } : { operation: "requestBankMandate", policyId: policy.id },
-        })),
+        ...ownedPolicies.map((policy) => {
+          const canManageMandate = ["PENDING_PAYMENT", "GRACE"].includes(policy.status);
+          return {
+            id: policy.id,
+            title: policy.id,
+            detail: `${money(policy.coverageLimitMinor)} coverage · ends ${policy.endDate}`,
+            status: policy.status,
+            ...(policy.status === "ACTIVE"
+              ? {
+                  commandLabel: "Prepare claim",
+                  command: {
+                    operation: "submitClaim", id: `claim-${Date.now()}`, policyId: policy.id, hospitalId: "hospital-demo",
+                    hospitalInvoiceId: "", amountMinor: 8500000, incidentDate: new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10), descriptionHash: "a".repeat(64),
+                  },
+                }
+              : canManageMandate
+                ? {
+                    commandLabel: "Manage coverage",
+                    command: { operation: "requestBankMandate", policyId: policy.id },
+                  }
+                : {}),
+          };
+        }),
       ],
       recentClaims: newestClaims(ownedClaims),
       accountCards: bankAccounts.filter((item) => item.ownerId === subjectId).map((item) => ({ id: item.id, label: item.accountLabel, maskedAccount: item.maskedAccount, accountType: item.accountType, balanceMinor: item.balanceMinor, currency: item.currency, status: item.status })),
@@ -168,9 +182,9 @@ export function buildRoleDashboard(
     const drafts = ownInvoices.filter((invoice) => invoice.status === "DRAFT");
     return {
       title: "Independent Hospital billing register",
-      description: "Maintain this Hospital's patient invoices independently. Block-Insure receives agreement-scoped, read-only verification access.",
+      description: "Maintain hospital patient invoices independently. Block-Insure receives agreement-scoped, read-only verification access.",
       metrics: [
-        { label: "Patient invoices", value: ownInvoices.length, hint: "records owned by this Hospital" },
+        { label: "Patient invoices", value: ownInvoices.length, hint: "records owned by this hospital" },
         { label: "Draft invoices", value: drafts.length, hint: "still editable before finalization" },
         { label: "Finalized invoices", value: ownInvoices.filter((item) => item.status === "FINALIZED").length, hint: "available for Oracle verification" },
         { label: "Agreement active", value: agreement?.status === "ACTIVE" ? 1 : 0, hint: agreement ? `${agreement.name} · ${agreement.tier || "network partner"}` : "no active insurer agreement" },
@@ -208,10 +222,10 @@ export function buildRoleDashboard(
     );
     return {
       title: "Independent claim audit",
-      description: "Vote with an assigned Fabric identity; no single auditor can finalize a claim.",
+      description: "Vote with your assigned auditor identity; no single auditor can finalize a claim.",
       metrics: [
         { label: "Assigned votes", value: queue.length, hint: "open rounds awaiting your vote" },
-        { label: "Decision history", value: ownDecisions.length, hint: ownDecisions.length ? `${Math.round((alignedDecisions / ownDecisions.length) * 100)}% final-outcome alignment` : "observational; never quorum weight" },
+        { label: "Decision history", value: ownDecisions.length, hint: ownDecisions.length ? `${Math.round((alignedDecisions / ownDecisions.length) * 100)}% final-outcome alignment` : "for reference only; all votes carry equal weight" },
         { label: "Approved", value: assets.claims.filter((item) => ["APPROVED", "SETTLEMENT_AUTHORIZED", "SETTLED"].includes(item.status)).length, hint: "positive decisions" },
         { label: "Evidence audits", value: assets.evidenceAccess.filter((item) => item.accessorRole === "auditor").length, hint: "auditor retrieval events" },
       ],
@@ -243,15 +257,15 @@ export function buildRoleDashboard(
       ...pendingMandates.map((mandate) => ({ id: mandate.id, title: mandate.id, detail: `${money(mandate.amountMinor)} · policy ${mandate.policyId}`, status: mandate.status, commandLabel: "Review mandate", command: { operation: "reviewBankMandate", id: mandate.id, outcome: "APPROVE" } })),
       ...dueCollections.map((collection) => ({ id: collection.id, title: collection.id, detail: `${money(collection.amountMinor)} · due ${collection.dueDate}`, status: collection.status, commandLabel: "Process EFT", command: { operation: "processPremiumCollection", collectionId: collection.id, destinationAccountId: "bank-insurer-premium" } })),
       ...readyBenefits.map((benefit) => ({ id: benefit.id, title: benefit.id, detail: `${money(benefit.amountMinor)} · ${benefit.benefitType.toLowerCase()} benefit`, status: benefit.status, commandLabel: "Confirm payout", command: { operation: "confirmBenefitPayment", id: benefit.id } })),
-      ...readySettlements.map((settlement) => ({ id: settlement.id, title: settlement.id, detail: `${money(settlement.amountMinor)} · ${settlement.destinationAccountId}${settlement.failureCode ? ` · ${settlement.failureCode}` : ""}`, status: settlement.status, commandLabel: settlement.status === "PAYMENT_FAILED" ? "Retry payout" : "Execute payout", command: { operation: "confirmSettlement", settlementId: settlement.id, transferId: `payout-transfer-${Date.now()}-${settlement.id}` } })),
+      ...readySettlements.map((settlement) => ({ id: settlement.id, title: settlement.id, detail: `${money(settlement.amountMinor)} · ${settlement.destinationAccountId}${settlement.failureCode ? ` · ${formatEnumLabel(settlement.failureCode)}` : ""}`, status: settlement.status, commandLabel: settlement.status === "PAYMENT_FAILED" ? "Retry payout" : "Execute payout", command: { operation: "confirmSettlement", settlementId: settlement.id, transferId: `payout-transfer-${Date.now()}-${settlement.id}` } })),
     ];
     return {
       title: "Banking operations desk",
-      description: "Operate the connected Bank simulation: maintain balances, approve EFT mandates, and process deterministic premium debits.",
+      description: "Manage partner bank accounts, review EFT mandates, process premium collections, and execute authorized claim payouts.",
       metrics: [
         { label: "Bank action queue", value: queue.length, hint: "mandates, collections, and payouts" },
-        { label: "Customer balances", value: bankAccounts.filter((item) => item.accountType === "CUSTOMER").reduce((sum, item) => sum + item.balanceMinor, 0) / 100, hint: "BDT across verified customer accounts" },
-        { label: "Settled / bounced", value: bankTransfers.filter((item) => item.status === "SETTLED").length, hint: `${bankTransfers.filter((item) => item.status === "BOUNCED").length} bounced for insufficient funds` },
+        { label: "Customer balances", value: money(bankAccounts.filter((item) => item.accountType === "CUSTOMER").reduce((sum, item) => sum + item.balanceMinor, 0)), hint: "across verified customer accounts" },
+        { label: "Settled / returned", value: bankTransfers.filter((item) => item.status === "SETTLED").length, hint: `${bankTransfers.filter((item) => item.status === "BOUNCED").length} returned for insufficient funds` },
       ],
       queueTitle: "Mandates, collections, and payouts",
       queue,
@@ -268,10 +282,10 @@ export function buildRoleDashboard(
     description: "Govern packages, monitor claims, initiate audit review, and authorize settlements.",
     metrics: [
       { label: "Published packages", value: assets.packages.filter((item) => item.status === "PUBLISHED").length, hint: "available product definitions" },
-      { label: "Active partners", value: partnerAgreements.filter((item) => item.status === "ACTIVE").length, hint: "contracted Hospitals and Banks" },
+      { label: "Active partners", value: partnerAgreements.filter((item) => item.status === "ACTIVE").length, hint: "contracted hospitals and banks" },
       { label: "Active policies", value: assets.policies.filter((item) => item.status === "ACTIVE").length, hint: "issued coverage records" },
       { label: "Open claims", value: assets.claims.filter((item) => !terminalClaimStatuses.has(item.status)).length, hint: "portfolio work in progress" },
-      { label: "Oracle consensus", value: oracleRequests.filter((item) => item.finalizationCode === "EXACT_CONSENSUS").length, hint: "two exact certificate-bound results" },
+      { label: "Oracle consensus", value: oracleRequests.filter((item) => item.finalizationCode === "EXACT_CONSENSUS").length, hint: "two matching verified outcomes" },
       { label: "Oracle fallback", value: oracleRequests.filter((item) => item.status === "FAILED").length, hint: "negative, conflict, or timeout" },
       { label: "High-risk advisories", value: fraudAssessments.filter((item) => item.riskLevel === "HIGH").length, hint: "triage only; never automatic rejection" },
       { label: "Needs insurer action", value: reviewQueue.length + benefitRequests.filter((item) => ["SUBMITTED", "FUNDING_REQUIRED"].includes(item.status)).length, hint: "claims and benefit liabilities" },
@@ -293,7 +307,7 @@ export function buildRoleDashboard(
         status: claim.status,
         commandLabel: approved ? "Prepare settlement" : oracleFailed ? "Prepare auditor fallback" : "Start claim processing",
         command: approved
-          ? { operation: "authorizeSettlement", settlementId: `settlement-${Date.now()}-${claim.id}`, claimId: claim.id, sourceAccountId: "bank-insurer-premium", destinationAccountId: "showcase-customer-account" }
+          ? { operation: "authorizeSettlement", settlementId: `settlement-${Date.now()}-${claim.id}`, claimId: claim.id, sourceAccountId: "bank-insurer-premium", destinationAccountId: "" }
           : oracleFailed
             ? { operation: "routeOracleFailureToReview", requestId: claim.currentOracleRequestId, reviewId: `review-oracle-${Date.now()}-${claim.id}` }
             : { operation: "startClaimProcessing", claimId: claim.id },

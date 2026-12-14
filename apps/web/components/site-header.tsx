@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TelemetryDot } from "./ui/surfaces";
 
-export type ActiveRoute = "/" | "/showcase" | "/workspace" | "/research" | "/not-found";
+export type ActiveRoute = "/" | "/showcase" | "/workspace" | "/research" | "/signin" | "/signup" | "/not-found";
 
 export function SiteHeader({
   activeRoute,
@@ -63,7 +63,7 @@ export function SiteHeader({
               </Link>
               {showResearch && (
                 <Link href="/research" aria-current={activeRoute === "/research" ? "page" : undefined}>
-                  Research
+                  Analytics
                 </Link>
               )}
               <Link href={workspaceHref ?? "/workspace"} aria-current={activeRoute === "/workspace" ? "page" : undefined}>

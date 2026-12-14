@@ -119,11 +119,19 @@ func (c *Contract) ReadActiveOracleRoster(ctx contractapi.TransactionContextInte
 }
 
 func (c *Contract) RevokeOracleSubject(ctx contractapi.TransactionContextInterface, subjectID string, keyVersion int, reasonHash string) error {
-	if _, err := medicalModelReleaseActor(ctx); err != nil {
+	if _, err := oracleRevocationAuthority(ctx); err != nil {
 		return err
 	}
-	if !idPattern.MatchString(subjectID) || len(subjectID) > 115 || keyVersion < 1 || keyVersion > 999999999 || !oracleV2Hash.MatchString(reasonHash) {
+	if !validOracleSubjectRevocation(subjectID, keyVersion) || !oracleV2Hash.MatchString(reasonHash) {
 		return fmt.Errorf("invalid Oracle subject revocation")
+	}
+	proposal, err := c.ReadOracleSubjectRevocationProposal(ctx, subjectID, keyVersion)
+	if err != nil {
+		return err
+	}
+	if proposal.ReasonHash != reasonHash || !slices.Contains(proposal.ApprovedMSPs, "InsurerMSP") ||
+		!slices.Contains(proposal.ApprovedMSPs, "AuditorMSP") {
+		return fmt.Errorf("Oracle subject revocation requires matching Insurer and Auditor approvals")
 	}
 	at, err := ledgerTimestamp(ctx)
 	if err != nil {

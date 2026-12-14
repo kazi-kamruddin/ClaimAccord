@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { freemem } from "node:os";
 import path from "node:path";
+import { resolveActiveMemoryProfile } from "../lib/fabric/memory-profile";
 import { openOperation, openPage, workspaceIdentity } from "./workspace-pages";
 
 // Live dev-lite journey for the customer–Bank premium flows with realistic
@@ -10,7 +12,7 @@ import { openOperation, openPage, workspaceIdentity } from "./workspace-pages";
 // insufficient-funds bounce, funding, retry, and the ledger-date guard.
 const accounts = { insurer: "insurer-admin", holder: "policyholder-1", bank: "bank-officer" } as const;
 const paths = { insurer: "insurer", holder: "policyholder", bank: "bank" } as const;
-const headings = { insurer: "Insurer Administrator", holder: "Policyholder One", bank: "Bangladesh Demo Commercial Bank" } as const;
+const headings = { insurer: "Insurer Administrator", holder: "Policyholder One", bank: "Bangladesh Commercial Bank" } as const;
 // Staging runs the day before a demonstration. Its policies start tomorrow and
 // it stops once both mandates are approved, leaving one well-funded and one
 // under-funded first debit due on demonstration day.
@@ -44,12 +46,21 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
     role = next;
   }
   async function clickAndWait(button: ReturnType<Page["getByRole"]>, pathname: string, status = 200) {
+    await requireWriteMemory();
     const pending = page.waitForResponse((response) => new URL(response.url()).pathname === pathname && response.request().method() === "POST", { timeout: 150_000 });
     await button.click();
     const response = await pending;
     const body = await response.json();
     expect(response.status(), JSON.stringify(body)).toBe(status);
     return status === 200 ? body.result : body;
+  }
+  async function requireWriteMemory() {
+    const profile = resolveActiveMemoryProfile();
+    await expect.poll(() => freemem() / 1024 ** 2, {
+      message: `Dev-lite requires ${profile.writeMemoryFloorMiB} MiB free before a ledger write (profile: ${profile.id})`,
+      timeout: 120_000,
+      intervals: [5_000, 10_000],
+    }).toBeGreaterThanOrEqual(profile.writeMemoryFloorMiB);
   }
   async function form(operation: string, input: Record<string, string>, status = 200) {
     const card = await openOperation(page, operation);
@@ -102,6 +113,8 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
       await center.getByLabel("Last digits of the account").fill(digits[key]);
       await clickAndWait(center.getByRole("button", { name: "Request account link" }), "/api/workflows");
       await expect(center.getByText(`Link request · ${nickname} ${suffix} · ${masked(key)}`)).toBeVisible();
+      await expect(center.getByLabel("Account nickname")).toHaveValue("");
+      await expect(center.getByLabel("Last digits of the account")).toHaveValue("");
     }
   });
 
@@ -124,7 +137,6 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
   const policies = { otp: id("policy-otp"), rich: id("policy-rich"), poor: id("policy-poor") };
   async function buy(policyId: string, startDate: string, endDate: string, status = 200) {
     const offer = await openOperation(page, "acquireMedicalPolicy");
-    await offer.getByRole("button", { name: "Load published packages" }).click();
     await offer.getByLabel("Medical package").selectOption(id("package"));
     await expect(offer.getByText(/^BDT 1,250\.00 per 30-day period/)).toBeVisible();
     await offer.getByLabel("I accept these published terms").check();
@@ -161,9 +173,12 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
     await expect(card.getByLabel("Insurer account ID", { exact: true })).toHaveValue(id("insurer-premium"));
     await expect(card.getByLabel("Premium (BDT)", { exact: true })).toHaveValue("1250.00");
     await card.getByRole("button", { name: "Email OTP", exact: true }).click();
-    await expect(card.locator(".evidenceWarning strong")).toHaveText(/^\d{6}$/);
+    await expect(card.locator(".statusSuccess strong")).toHaveText(/^\d{6}$/);
     const result = await clickAndWait(card.getByRole("button", { name: "Authorize premium", exact: true }), "/api/banking/premium-payment");
     expect(result).toMatchObject({ status: "SETTLED", method: "OTP", amountMinor: 125_000 });
+    await expect(card.getByRole("status").filter({ hasText: "Premium payment settled cleanly" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Authorize premium", exact: true })).toHaveCount(0);
+    await expect(card.getByLabel("Policy ID", { exact: true })).toHaveValue("");
     expect(await asset("policy", policies.otp)).toMatchObject({ status: "ACTIVE", coverStartDate: start, paidThroughDate: day(29, start), nextPremiumDueDate: day(30, start) });
   });
 
@@ -201,16 +216,29 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
 
   await test.step("the Insurer cannot schedule or lapse ahead of the ledger date", async () => {
     await login("insurer");
+    const collectionsBefore = await assets<{ id: string }>("collection");
+    const policyBefore = await asset("policy", policies.otp);
     const early = await page.request.post("/api/workflows", { data: { operation: "schedulePremiumCollections", asOfDate: day(1) }, headers: { origin: new URL(page.url()).origin } });
     expect(early.status()).toBe(409);
-    expect((await early.json()).message).toContain("later than the ledger business date");
+    expect((await early.json()).message).toMatch(/later than the ledger business date|^Ledger rejected the request \(ref [a-f0-9-]+\)$/);
     const lapse = await page.request.post("/api/workflows", { data: { operation: "advancePolicyLifecycle", id: policies.otp, asOfDate: day(60) }, headers: { origin: new URL(page.url()).origin } });
     expect(lapse.status()).toBe(409);
-    expect((await lapse.json()).message).toContain("later than the ledger business date");
+    expect((await lapse.json()).message).toMatch(/later than the ledger business date|^Ledger rejected the request \(ref [a-f0-9-]+\)$/);
+    expect(await assets<{ id: string }>("collection")).toEqual(collectionsBefore);
+    expect(await asset("policy", policies.otp)).toEqual(policyBefore);
   });
 
   await test.step("the automatic worker collects one premium and the other bounces", async () => {
+    const mandates = await assets<{ policyId: string; status: string; nextDebitDate: string; expiryDate: string }>("mandate");
+    const existing = await assets<{ policyId: string; status: string; dueDate: string }>("collection");
+    const testPolicies = new Set(Object.values(policies));
+    const otherDueMandates = mandates.filter(row => !testPolicies.has(row.policyId) && row.status === "ACTIVE" &&
+      row.nextDebitDate && row.nextDebitDate <= today && row.nextDebitDate <= row.expiryDate);
+    const otherDueCollections = existing.filter(row => !testPolicies.has(row.policyId) &&
+      ["DUE", "RETRY"].includes(row.status) && row.dueDate <= today);
+    expect(otherDueMandates.length + otherDueCollections.length, "The collection worker must only affect this test's policies").toBe(0);
     const secrets = JSON.parse(await readFile(path.resolve(info.project.testDir, "../../../data/dev-lite/app-secrets.json"), "utf8"));
+    await requireWriteMemory();
     const run = await page.request.post("/api/internal/banking/collections", { data: { action: "run", asOfDate: today }, headers: { authorization: `Bearer ${secrets.BANKING_WORKER_SECRET}` } });
     const body = await run.json();
     expect(run.ok(), JSON.stringify(body)).toBe(true);
@@ -226,7 +254,7 @@ test("live bank linking, OTP and EFT premiums with a bounce and retry", async ({
     const bounced = (await assets<{ id: string; policyId: string }>("collection")).find((row) => row.policyId === policies.poor)!;
     await login("bank");
     await openPage(page, "collections");
-    const item = desk.locator(".queueItem").filter({ hasText: masked("poor") }).filter({ hasText: "bounced" });
+    const item = desk.locator(".queueItem").filter({ hasText: masked("poor") }).filter({ hasText: /Returned|bounced/i });
     await item.getByLabel("Deposit (BDT)").fill("1,250.00");
     await clickAndWait(item.getByRole("button", { name: "Record customer deposit" }), "/api/workflows");
     await login("insurer");

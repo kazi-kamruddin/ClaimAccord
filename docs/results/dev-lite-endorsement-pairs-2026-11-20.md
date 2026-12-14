@@ -1,5 +1,16 @@
 # Settlement endorsement on dev-lite
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The archived endorsements below describe an earlier sequence. Consult the current endorsement matrix and Phase 4b readback for the retained sequence-6 deployment.
+
+[Results register](../ml-v2/RESULTS_REGISTER.md) · [Runbook](../ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 20 November 2026, Asia/Dhaka. Synthetic, one host, live Fabric 2.5.16 on
 `insurance-dev-lite-190`, chaincode 1.9.0 sequence 4, LevelDB.
 

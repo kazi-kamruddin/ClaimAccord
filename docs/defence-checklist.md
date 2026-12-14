@@ -1,5 +1,28 @@
 # Defence checklist
 
+## Current sequence 6 preparation
+
+1. Start Docker Desktop and keep one Fabric network active. While Fabric is stopped, run `npm --prefix apps/web run build` if the standalone build needs refreshing.
+2. From the checkout run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Start`. Use `Start -Onboarding` only for new customers. For automation, start the native shell with separate stdout and stderr files and wait for that shell's exit.
+3. Check `Status` using the same script. Expect **HEALTHY**, sequence **6**, five peers, CCaaS, three workers, **7/7** adapters including the Bank listener on **3414**, and web on **3219**. Keep at least 500 MiB for lifecycle checks and 700 MiB for writes. If memory falls below the applicable floor, recheck each minute for up to 15 minutes.
+4. Run `node benchmarks/ml-v2/demo-history/import.mjs --top-up` before creating a claim. Choose an active synthetic Diagnostics Care customer from the ignored pool. Verify the patient association for the first Hospital 2 visit and use a non-overlapping day on repeat visits.
+5. Open the [scenario cookbook](scenario-cookbook.md) and the [readback examples](defence-walkthrough.md). Have the recorded panel paths ready while the payment window runs. Keep local email codes, signing keys and evidence passphrases out of the presentation.
+6. Use `Stop` and then `Status` at the end. Check for **STOPPED** with the retained volumes still present.
+
+For an automated rehearsal, give the native command its own log files. From the checkout:
+
+```powershell
+$logs = '.project-context/implementation/finisher'
+$start = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','.\scripts\r2-demo.ps1','Start' -WindowStyle Hidden -PassThru -RedirectStandardOutput "$logs/owner-start.out.log" -RedirectStandardError "$logs/owner-start.err.log"
+$null = $start.Handle
+$start.WaitForExit(300000)
+$start.ExitCode
+```
+
+After a successful return, run `Status` separately. If the command times out, check the supervisor state and its startup logs before running another `Start`.
+
+## Historical preparation — sequence 4
+
 Working defence date 15 January 2027, Asia/Dhaka. Use the actual January date when it is known.
 
 - Select only the retained LevelDB dev-lite ledger. Check the committed package, sequence and ledger marker with the matching [profile](../scripts/profiles/dev-lite-190.json) and [provenance](provenance.md).

@@ -16,7 +16,8 @@
     "test:e2e:offline": "playwright test --config playwright.offline.config.ts",
     "check:worker": "node --test ../../scripts/application-paths.test.mjs && node --check scripts/load-environment.mjs && node --check scripts/start-standalone.mjs && node --check scripts/sync-events.mjs && node --check scripts/process-premium-collections.mjs",
     "events:sync": "node scripts/sync-events.mjs",
-    "banking:collect": "node scripts/process-premium-collections.mjs"
+    "banking:collect": "node scripts/process-premium-collections.mjs",
+    "demo:walkthrough": "node ../../scripts/walkthrough/cli.mjs"
   },
   "dependencies": {
     "@grpc/grpc-js": "1.14.5",

@@ -9,6 +9,7 @@ const title = { signup: "Sign up for an insurance account", login: "Customer sig
 export function CustomerAccess({ mode }: { mode: keyof typeof title }) {
   const [phase, setPhase] = useState<"email" | "code" | "profile" | "received">("email");
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [displayCode, setDisplayCode] = useState("");
@@ -40,6 +41,7 @@ export function CustomerAccess({ mode }: { mode: keyof typeof title }) {
     event?.preventDefault();
     void run(async () => {
       const result = await customerApi<CodeResponse>(endpoint, { action: "request", email });
+      setCode("");
       setDisplayCode(result.displayCode ?? "");
       setMessage(result.message ?? "Check your email for the next step.");
       moveFocus.current = true;
@@ -49,11 +51,10 @@ export function CustomerAccess({ mode }: { mode: keyof typeof title }) {
 
   function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const code = new FormData(form).get("code");
+    const submittedCode = code.trim();
     void run(async () => {
-      const result = await customerApi<{ next?: "complete-profile" }>(endpoint, { action: "verify", email, code });
-      form.reset();
+      const result = await customerApi<{ next?: "complete-profile" }>(endpoint, { action: "verify", email, code: submittedCode });
+      setCode("");
       setDisplayCode("");
       setMessage("");
       if (mode === "signup" || result.next === "complete-profile") setPhase("profile");
@@ -83,21 +84,22 @@ export function CustomerAccess({ mode }: { mode: keyof typeof title }) {
       <h1 className="workspaceTitle" id="customer-access-heading">{title[mode]}</h1>
       {phase === "email" && <form className="guidedForm" onSubmit={requestCode}>
         <label className="wideField">Email address
-          <input ref={nextControl} name="email" type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required />
+          <input ref={nextControl} name="email" type="email" autoComplete="email" maxLength={254} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} required />
         </label>
-        <button type="submit" className="primary button" disabled={busy}>Send code</button>
+        <button type="submit" className="primary button" disabled={busy} aria-busy={busy}>{busy ? "Sending…" : "Send code"}</button>
       </form>}
       {phase === "code" && <form className="guidedForm" onSubmit={verifyCode}>
         <p className="wideField customerEmail">Email address <strong>{email}</strong></p>
         <label className="wideField">Verification code
-          <input ref={nextControl} name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required />
+          <input ref={nextControl} name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} value={code} disabled={busy} onChange={event => setCode(event.target.value)} required />
         </label>
-        {displayCode && <p className="wideField">Demo verification code <output aria-label="Demo verification code">{displayCode}</output></p>}
+        {displayCode && <p className="wideField statusSuccess">One-time verification code: <output aria-label="One-time verification code"><strong>{displayCode}</strong></output></p>}
         <div className="wideField medicalButtonGroup">
-          <button type="submit" className="primary button" disabled={busy}>{mode === "signup" ? "Verify code" : "Sign in"}</button>
-          <button type="button" className="secondary button" disabled={busy} onClick={() => requestCode()}>Send another code</button>
+          <button type="submit" className="primary button" disabled={busy} aria-busy={busy}>{busy ? "Verifying…" : mode === "signup" ? "Verify code" : "Sign in"}</button>
+          <button type="button" className="secondary button" disabled={busy} aria-busy={busy} onClick={() => requestCode()}>Send another code</button>
           <button type="button" className="secondary button" disabled={busy} onClick={() => {
             setPhase("email");
+            setCode("");
             setDisplayCode("");
             setMessage("");
             setError("");
@@ -105,24 +107,22 @@ export function CustomerAccess({ mode }: { mode: keyof typeof title }) {
         </div>
       </form>}
       {phase === "profile" && <form className="guidedForm" onSubmit={submitProfile}>
-        <label>Full name<input ref={nextControl} name="fullName" autoComplete="name" maxLength={120} required /></label>
-        <label>Phone<input name="phone" type="tel" autoComplete="tel" maxLength={25} required /></label>
-        <label>Date of birth<input name="dateOfBirth" type="date" autoComplete="bday" required aria-describedby="birth-help" />
+        <label>Full name<input ref={nextControl} name="fullName" autoComplete="name" maxLength={120} disabled={busy} required /></label>
+        <label>Phone<input name="phone" type="tel" autoComplete="tel" maxLength={32} disabled={busy} required /></label>
+        <label>Date of birth<input name="dateOfBirth" type="date" autoComplete="bday" disabled={busy} required aria-describedby="birth-help" />
           <small id="birth-help">The policyholder must be 18 or older.</small></label>
-        <div>
-          <label>National ID<input name="nid" type="text" inputMode="numeric" autoComplete="off" pattern="[0-9]{10}|[0-9]{13}|[0-9]{17}" maxLength={17} aria-describedby="nid-help" required /></label>
-          <small id="nid-help">Enter a 10-, 13-, or 17-digit number.</small>
-        </div>
-        <label className="wideField">Address (optional)<input name="address" autoComplete="street-address" maxLength={250} /></label>
-        <label className="customerConsent wideField"><input name="consent" type="checkbox" required />I consent to sharing my information with the insurer for coverage and claims</label>
-        <button type="submit" className="primary button" disabled={busy}>Submit profile</button>
+        <label>National ID<input name="nid" type="text" inputMode="numeric" autoComplete="off" pattern="[0-9]{10}|[0-9]{13}|[0-9]{17}" maxLength={17} disabled={busy} aria-describedby="nid-help" required />
+          <small id="nid-help">Enter a 10-, 13-, or 17-digit number.</small></label>
+        <label className="wideField">Address (optional)<input name="address" autoComplete="street-address" maxLength={300} disabled={busy} /></label>
+        <label className="customerConsent wideField"><input name="consent" type="checkbox" disabled={busy} required />I consent to sharing my information with the insurer for coverage and claims</label>
+        <button type="submit" className="primary button" disabled={busy} aria-busy={busy}>{busy ? "Submitting…" : "Submit profile"}</button>
       </form>}
-      {phase === "received" && <p ref={completion} tabIndex={-1} role="status">Profile submitted. The insurer will review it before you can sign in.</p>}
-      {message && <p role="status">{message}</p>}
+      {phase === "received" && <p ref={completion} className="statusSuccess" tabIndex={-1} role="status">Profile submitted. The insurer will review it before you can sign in.</p>}
+      {message && <p className="statusSuccess" role="status">{message}</p>}
       {error && <p className="formError" role="alert">{error}</p>}
       <div className="medicalButtonGroup">
-        {mode === "signup" ? <Link href="/signin">Already have an account? Sign in</Link> : <Link href="/signup">Create an insurance account</Link>}
-        <Link href="/workspace">Staff sign-in</Link>
+        {mode === "signup" ? <Link className="secondary button" href="/signin">Already have an account? Sign in</Link> : <Link className="secondary button" href="/signup">Create an insurance account</Link>}
+        <Link className="secondary button" href="/workspace">Staff sign-in</Link>
       </div>
     </section>
   );

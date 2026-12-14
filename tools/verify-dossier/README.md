@@ -1,5 +1,16 @@
 # Verify a medical claim dossier
 
+<!-- finisher-current -->
+## Current sequence 6
+
+The retained LevelDB channel is `insurance-dev-lite-190`, with `insurance-contract_1.11.0-ml` at lifecycle sequence 6. E4 uses `verify-before-pay-v3` and the 180-second independent payment window. Hospital 2 uses the frozen 186-episode history and its daily top-up. New requests pin the four signed public content checks.
+
+The verifier handles both historical unversioned evidence and version-1 public content. The sequence-6 acceptance dossier passed comparison with independent insurer-peer readback.
+
+[Results register](../../docs/ml-v2/RESULTS_REGISTER.md) · [Runbook](../../docs/ml-v2/PHASE3_RUNBOOK.md) · [Phase 4b evidence](../../docs/results/ml-phase4b-closeout-2026-12-01.md)
+
+## Earlier material and supporting details
+
 Run the verifier with an Insurer dossier export. It checks supported settled, authorized, approved, rejected and referred medical claims and reports missing sections. Historical dossiers can still verify the fields available in their schema.
 
 ```powershell

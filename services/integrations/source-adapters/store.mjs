@@ -25,7 +25,7 @@ export async function publishOnce(filename, data) {
 
 const json = value => JSON.stringify(value, null, 2) + "\n";
 
-export function createFeedStore(root, issuerKeys) {
+export function createFeedStore(root, issuerKeys, verifyStoredFeed = verifyFeed) {
   function issuerDirectory(issuerId) {
     if (!issuerIdPattern.test(issuerId) || !Object.hasOwn(issuerKeys, issuerId)) throw new Error("Unknown source issuer");
     return join(root, "feeds", issuerId);
@@ -48,7 +48,7 @@ export function createFeedStore(root, issuerKeys) {
     let feed;
     try { feed = JSON.parse(await readFile(file, "utf8")); }
     catch (error) { if (error.code === "ENOENT") return null; throw error; }
-    if (feed.issuerId !== issuerId || feed.feedVersion !== feedVersion || !verifyFeed(feed, issuerKeys[issuerId])) {
+    if (feed.issuerId !== issuerId || feed.feedVersion !== feedVersion || !verifyStoredFeed(feed, issuerKeys[issuerId])) {
       throw new Error("Stored source feed failed verification");
     }
     return feed;
@@ -61,7 +61,7 @@ export function createFeedStore(root, issuerKeys) {
 
   async function append(feed) {
     const directory = issuerDirectory(feed.issuerId);
-    if (!verifyFeed(feed, issuerKeys[feed.issuerId])) throw new Error("Source feed failed verification");
+    if (!verifyStoredFeed(feed, issuerKeys[feed.issuerId])) throw new Error("Source feed failed verification");
     const previous = await latest(feed.issuerId);
     if (feed.feedVersion !== (previous?.feedVersion ?? 0) + 1 || (previous && feed.issuedAt <= previous.issuedAt)) {
       throw new Error("Append only requires the next feed version and a newer issue time");

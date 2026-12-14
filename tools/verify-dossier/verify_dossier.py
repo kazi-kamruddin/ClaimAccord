@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 import oracle_v2
+import oracle_v3
 
 
 FIELDS = (
@@ -136,7 +137,8 @@ def verify_oracle(dossier, claim, strict, missing):
             commitment = commitment_groups[request["id"]].get(subject)
             require(commitment is not None and commitment.get("oracleIdentity") == result.get("oracleIdentity"),
                     "Missing or different v2 Oracle commitment identity")
-            oracle_v2.verify_result(dossier, request, result, reveals.get(result_id), commitment)
+            protocol = oracle_v3 if request.get("policyVersion") == oracle_v2.V3_POLICY else oracle_v2
+            protocol.verify_result(dossier, request, result, reveals.get(result_id), commitment)
             continue
         require(type(result.get("verified")) is bool and isinstance(result.get("verificationCode"), str) and
                 valid_hash(result.get("recordHash")) and valid_hash(result.get("resultHash")), "Invalid Oracle result")
@@ -178,7 +180,8 @@ def verify_oracle(dossier, claim, strict, missing):
         finalization = request.get("finalizationCode")
         if request.get("protocolVersion") == "v2":
             oracle_v2.verify_manifest(dossier, request)
-            oracle_v2.verify_finalization(request, observed, submitted)
+            protocol = oracle_v3 if request.get("policyVersion") == oracle_v2.V3_POLICY else oracle_v2
+            protocol.verify_finalization(request, observed, submitted)
             continue
         if finalization in {"EXACT_CONSENSUS", "NEGATIVE_RESULT"} or request.get("status") == "CONSENSUS":
             verified = finalization == "EXACT_CONSENSUS"
@@ -273,8 +276,25 @@ def verify_timing_profile(dossier, claim, certificate, requests):
         require(request.get("protocolVersion") == "v2", "Only Oracle v2 requests carry a timing profile")
         commit_wait, reveal_wait = TIMING_WINDOWS[profile]
         requested = time_value(request.get("requestedAt"), "Oracle request")
-        commit = time_value(request.get("commitDeadline"), "Oracle commit deadline")
         reveal = time_value(request.get("revealDeadline"), "Oracle reveal deadline")
+        if request.get("policyVersion") == oracle_v2.V3_POLICY and request.get("evidenceRound") == 2:
+            parent = requests.get(request.get("evidenceParentId"))
+            require(parent and parent.get("evidenceRound") == 1 and parent.get("decision") == "REQUEST_EVIDENCE" and
+                    parent.get("claimVersion") == request.get("claimVersion") and
+                    parent.get("modelReleaseId") == request.get("modelReleaseId") and
+                    type(parent.get("evidenceWindowSeconds")) is int and parent["evidenceWindowSeconds"] > 0,
+                    "Oracle v3 evidence round has no eligible parent")
+            opened = time_value(parent.get("finalizedAt"), "Oracle evidence round opened")
+            require(reveal == time_value(request.get("evidenceDeadline"), "Oracle evidence deadline") ==
+                    opened + timedelta(seconds=parent["evidenceWindowSeconds"]), "Oracle v3 evidence deadline differs")
+            if request.get("commitDeadline"):
+                commit = time_value(request["commitDeadline"], "Oracle commit deadline")
+                expected = min(timedelta(seconds=commit_wait), (reveal - requested) / 2)
+                # Python keeps microseconds while Go keeps nanoseconds.
+                require(opened <= requested < commit < reveal and abs((commit - requested) - expected) <= timedelta(microseconds=1),
+                        "Oracle v3 round-two commit window differs")
+            continue
+        commit = time_value(request.get("commitDeadline"), "Oracle commit deadline")
         require(commit - requested == timedelta(seconds=commit_wait), "Oracle commit window differs from its timing profile")
         require(reveal - commit == timedelta(seconds=reveal_wait), "Oracle reveal window differs from its timing profile")
     certificate_profile = timing_profile(certificate)
@@ -487,9 +507,9 @@ def verify_certificate(claim, certificate, settlement, expected_hash):
         require(certificate["duplicateRuleVersion"] in (1, 2), "Unknown duplicate rule version")
     if (not v3 or certificate.get("path") == "ORACLE_AUTO") and any(field in certificate for field in oracle_v2.V2_CERTIFICATE_FIELDS):
         require(certificate.get("path") == "ORACLE_AUTO" and certificate.get("decision") == "AUTO_APPROVE" and
-                certificate.get("policyVersion") == "diagnostic-v1" and valid_hash(certificate.get("manifestHash")) and
+                certificate.get("policyVersion") in {"diagnostic-v1", oracle_v2.V3_POLICY} and valid_hash(certificate.get("manifestHash")) and
                 valid_hash(certificate.get("factVectorHash")), "Invalid Oracle v2 certificate binding")
-        domain += ":oracle-v2"
+        domain += ":oracle-v3" if certificate["policyVersion"] == oracle_v2.V3_POLICY else ":oracle-v2"
         canonical.extend(certificate[field] for field in oracle_v2.V2_CERTIFICATE_FIELDS)
     require(not certificate.get("supersededBy"), "Certificate is superseded")
     derived = canonical_digest(domain, canonical)
@@ -739,11 +759,14 @@ def verify(dossier, expected_hash=None, readback=None, require_readback=False):
     requests, results = verify_oracle(dossier, claim, strict, missing)
     if e3_referral:
         request = requests.get(claim.get("currentOracleRequestId"))
+        content_referral = (request and request.get("policyVersion") == oracle_v2.V3_POLICY and
+                            request.get("predicateVersion") == 1 and request.get("finalizationCode") == oracle_v3.PREDICATE_MISMATCH)
+        expected_status = "FAILED" if content_referral else "CONSENSUS"
         require(request and request.get("protocolVersion") == "v2" and type(request.get("patientTokenKeyVersion")) is int and
                 request["patientTokenKeyVersion"] > 0 and
-                request.get("claimVersion") == claim["version"] and request.get("status") == "CONSENSUS" and
+                request.get("claimVersion") == claim["version"] and request.get("status") == expected_status and
                 request.get("finalizationCode") == claim.get("oracleOutcome") and
-                request.get("resultHash") == claim.get("oracleResultHash"), "E3 referral differs from its current Oracle decision")
+                request.get("resultHash") == claim.get("oracleResultHash"), "Medical referral differs from its current Oracle decision")
     verify_timing_profile(dossier, claim, certificate, requests)
     decisions = {}
     if strict or "reviewRounds" in dossier or "auditorDecisions" in dossier or status == "REJECTED":
@@ -767,7 +790,8 @@ def verify(dossier, expected_hash=None, readback=None, require_readback=False):
                 if request.get("protocolVersion") == "v2":
                     require(all(request.get(field) and request[field] == certificate.get(field) for field in oracle_v2.V2_CERTIFICATE_FIELDS),
                             "Oracle v2 request and certificate binding differ")
-                    expected_code = f"V2:AUTO_APPROVE:{request['factVectorHash']}"
+                    version_prefix = "V3" if request.get("policyVersion") == oracle_v2.V3_POLICY else "V2"
+                    expected_code = f"{version_prefix}:AUTO_APPROVE:{request['factVectorHash']}"
                 require(request.get("finalizationCode") == certificate["oracleOutcome"] == expected_code and
                         request.get("finalizedAt") == certificate["approvedAt"], "Oracle approval finalization differs from the certificate")
             if version == 3 and request.get("protocolVersion") == "v2":
@@ -802,8 +826,10 @@ def verify(dossier, expected_hash=None, readback=None, require_readback=False):
         sections = readback.get("sections")
         require(isinstance(sections, dict), "Peer readback has no sections")
         v2_sections = ("oracleSourceIssuers", "oracleSourceFeeds") if any(row.get("protocolVersion") == "v2" for row in requests.values()) else ()
+        predicate_sections = ("oracleV3SourceFeeds",) if any(row.get("policyVersion") == oracle_v2.V3_POLICY and
+                              row.get("predicateVersion") == 1 for row in requests.values()) else ()
         timing_sections = ("timingProfile",) if "timingProfile" in sections or "timingProfile" in dossier else ()
-        for section in required_sections + v2_sections + timing_sections:
+        for section in required_sections + v2_sections + predicate_sections + timing_sections:
             require(section in sections and section in dossier, f"Missing peer readback section: {section}")
             require(sections[section] == dossier[section], f"Peer readback differs: {section}")
     return {"claimId": claim["id"], "claimVersion": claim["version"], "claimStatus": status,

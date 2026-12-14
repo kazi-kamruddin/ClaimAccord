@@ -10,6 +10,7 @@ import { currentAttestedMedicalSnapshot, refreshHospitalRegistrySnapshot } from 
 import { medicalDevLiteChannel } from "@/lib/fabric/medical-channel";
 import { buildEvidenceMerkleTree } from "@/lib/evidence/merkle";
 import { medicalSourcePublisherEnabled, publishMedicalClaimSources } from "@/lib/oracle/publish-medical-sources";
+import { publishPatientPayment } from "@/lib/oracle/publish-patient-payment";
 import evaluator from "@/lib/oracle/evaluator.json";
 
 export async function executeWorkflowCommand(command: WorkflowCommand, session: Session) {
@@ -150,7 +151,8 @@ export async function executeWorkflowCommand(command: WorkflowCommand, session: 
       if (!["SUBMITTED", "APPEAL_SUBMITTED", "HOSPITAL_VERIFIED"].includes(claim.status)) throw new Error("This claim is not awaiting processing.");
       if (claim.episodeId && await ledger.supportsMedicalOracleV2()) {
         if (medicalSourcePublisherEnabled()) {
-          const pins = await publishMedicalClaimSources(claim.id, claim.version);
+          const protocol = await ledger.medicalOracleProtocol();
+          const pins = await publishMedicalClaimSources(claim.id, claim.version, protocol.policyVersion === "verify-before-pay-v3");
           return ledger.requestPublishedMedicalOracleVerification(`oracle-${randomUUID()}`, claim.id, claim.version, pins);
         }
         return ledger.requestOracleVerificationV2(`oracle-${randomUUID()}`, claim.id);
@@ -173,7 +175,8 @@ export async function executeWorkflowCommand(command: WorkflowCommand, session: 
       if (claim.episodeId && await ledger.supportsMedicalOracleV2()) {
         if (medicalSourcePublisherEnabled()) {
           if (claim.status === "ORACLE_PENDING" && claim.currentOracleRequestId) return ledger.readOracleRequest(claim.currentOracleRequestId);
-          const pins = await publishMedicalClaimSources(claim.id, claim.version);
+          const protocol = await ledger.medicalOracleProtocol();
+          const pins = await publishMedicalClaimSources(claim.id, claim.version, protocol.policyVersion === "verify-before-pay-v3");
           return ledger.requestPublishedMedicalOracleVerification(command.requestId, claim.id, claim.version, pins);
         }
         return ledger.requestOracleVerificationV2(command.requestId, claim.id);
@@ -203,6 +206,8 @@ export async function executeWorkflowCommand(command: WorkflowCommand, session: 
       return ledger.recordAuditorDecision(command, findDemoAccount(session.accountId)?.fabricUserName);
     case "authorizeSettlement":
       return ledger.authorizeSettlement(command.settlementId, command.claimId, command.sourceAccountId, command.destinationAccountId);
+    case "confirmPatientPayment":
+      return publishPatientPayment(session, command.claimId, command.claimVersion);
     case "confirmSettlement":
       return ledger.confirmSettlement(command.settlementId, command.transferId, command.bankReferenceHash);
   }

@@ -4,7 +4,10 @@ set -euo pipefail
 shopt -s nullglob
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 channel="${1:-insurance-dev-lite-190}"
-[[ "$channel" = insurance-dev-lite-190 ]] || exit 2
+case "$channel" in
+  insurance-dev-lite-190|insurance-scratch-seq5) ;;
+  *) exit 2 ;;
+esac
 if (( $# )); then shift; fi
 discover="$root/network/.fabric/fabric-samples/bin/discover"
 

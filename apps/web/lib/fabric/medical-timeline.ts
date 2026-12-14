@@ -37,7 +37,7 @@ function nextAction({ claim, review, clarification, appeal, documents, grants, c
         : "Insurer starts Oracle verification.";
     }
     case "ORACLE_PENDING":
-      return "Oracle workers complete verification.";
+      return "Oracle nodes complete verification.";
     case "MEDICAL_AUDIT_PENDING":
       return "Audit selection awaits the seed reveal and resolution.";
     case "ORACLE_FAILED":
@@ -124,7 +124,7 @@ export function buildMedicalTimeline(input: TimelineRecords): MedicalTimeline {
   record("Clarification resolved", clarification?.resolvedAt);
   record("Panel voting opened", review?.openedAt);
   record("Panel round closed", review?.closedAt);
-  record(certificate?.path === "ORACLE_AUTO" ? "Oracle finalised at" : "Panel approved at", certificate?.approvedAt);
+  record(certificate?.path === "ORACLE_AUTO" ? "Oracle approval certificate issued" : "Panel approved", certificate?.approvedAt);
   record("Settlement authorized", settlement?.authorizedAt);
   if (settlement?.status === "PAYMENT_FAILED") record("Payment attempt failed", settlement.updatedAt);
   record("Bank payout confirmed", settlement?.confirmedAt);

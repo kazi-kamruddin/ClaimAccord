@@ -4,6 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { customerStateRoot } from "@/lib/customers/settings";
 import { readJson, serialized, writeJson } from "@/lib/customers/state-file";
+import { demoRateLimitsDisabled } from "@/lib/security/demo-limits";
 
 const hour = 3_600_000;
 const resend = 60_000;
@@ -54,7 +55,7 @@ export class EmailCodeStore {
       const ipKey = this.digest("ip", ip);
       const emails = state.emailSends[emailKey] ?? [];
       const ips = state.ipSends[ipKey] ?? [];
-      const retryAt = Math.max(
+      const retryAt = demoRateLimitsDisabled() ? 0 : Math.max(
         (emails.at(-1) ?? -resend) + resend,
         emails.length >= 5 ? emails[0] + hour : 0,
         ips.length >= sourceHourlyCap ? ips[0] + hour : 0,

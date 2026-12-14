@@ -9,7 +9,8 @@ import { factsFromSources } from "../../../oracle-worker/src/v2/evidence-policy.
 import { diagnosticPolicy } from "../../../oracle-worker/src/v2/decision.mjs";
 import { pinManifest, verifyFeed } from "../../../oracle-worker/src/v2/sources.mjs";
 import { createFeed, signRecord } from "../feed.mjs";
-import { createMedicalPublisher, hospitalInvoiceRecordId } from "../medical-publisher.mjs";
+import { createDevLiteMedicalPublisher, createMedicalPublisher, hospitalInvoiceRecordId } from "../medical-publisher.mjs";
+import { createDevLiteV3Publishers } from "../medical-publisher-v3.mjs";
 import { issuers } from "../server.mjs";
 import { createFeedStore } from "../store.mjs";
 
@@ -124,4 +125,148 @@ test("a retry anchors a retained signed receipt version after a pre-submit failu
   await publish({ claimId: claim.id, claimVersion: claim.version });
   assert.deepEqual(await store.latest("S-C"), pending);
   assert.deepEqual(writes, [["HospitalMSP", "S-A", 2], ["InsurerMSP", "S-C", 2]]);
+});
+
+test("dev-lite v2 publisher enforces 700 MiB default and 600 MiB opt-in boundaries", async t => {
+  const MIB = 1024 * 1024;
+  for (const [profile, availableMiB, shouldPass] of [
+    ["standard", 699, false],
+    ["standard", 700, true],
+    ["low-memory", 599, false],
+    ["low-memory", 600, true],
+  ]) {
+    const { keys, store } = await example(t, claim.billMinor);
+    let endorsed = false;
+    const seededAnchors = await Promise.all(["S-A", "S-B", "S-C"].map(async id => {
+      const f = await store.latest(id);
+      return {
+        issuerId: f.issuerId,
+        keyVersion: f.keyVersion,
+        feedVersion: f.feedVersion,
+        root: f.merkleRoot,
+        effectiveAt: f.issuedAt,
+        signature: f.anchorSignature,
+      };
+    }));
+    const claimSource = {
+      ...claim,
+      claimId: claim.id,
+      claimVersion: claim.version,
+      invoiceNumber: "INV-2026-0001",
+    };
+    const receiptSource = {
+      claimId: claim.id,
+      claimVersion: claim.version,
+      receipt: {
+        derivedFrom: hospitalInvoiceRecordId(claim.id, claim.version),
+        hospitalId: claim.hospitalId,
+        serviceDate: claim.serviceDate,
+        amountMinor: claim.billMinor,
+        invoiceNumber: "INV-2026-0001",
+      },
+    };
+    const publish = createDevLiteMedicalPublisher({
+      store,
+      keys,
+      availableMemory: () => availableMiB * MIB,
+      memoryProfile: profile,
+      withDevLitePeer: async (_org, action) => action({
+        contract: {
+          newProposal: (method) => {
+            if (method === "ReadHospitalClaimSource") {
+              return { evaluate: async () => Buffer.from(JSON.stringify(claimSource)) };
+            }
+            if (method === "ReadMedicalClaimReceiptSource") {
+              return { evaluate: async () => Buffer.from(JSON.stringify(receiptSource)) };
+            }
+            if (method === "ListSourceFeeds") {
+              return { evaluate: async () => Buffer.from(JSON.stringify(seededAnchors)) };
+            }
+            return {
+              endorse: async () => {
+                endorsed = true;
+                return {
+                  submit: async () => ({
+                    getTransactionId: () => "tx-v2-mem-test",
+                    getStatus: async () => { throw new Error("STOP_AFTER_PRE_SUBMIT"); },
+                    getResult: () => Buffer.from("{}"),
+                  }),
+                };
+              },
+            };
+          },
+        },
+      }),
+    });
+
+    const run = publish({ claimId: claim.id, claimVersion: claim.version });
+    if (shouldPass) {
+      await assert.rejects(run, /STOP_AFTER_PRE_SUBMIT/);
+      assert.equal(endorsed, true);
+    } else {
+      await assert.rejects(run, (err) => {
+        assert.equal(err.sourceCode, "PUBLISHER_MEMORY_FLOOR");
+        assert.equal(err.component, "Medical source publisher (v2)");
+        assert.equal(err.availableMiB, availableMiB);
+        assert.equal(err.requiredMiB, profile === "low-memory" ? 600 : 700);
+        assert.equal(err.memoryProfile, profile);
+        assert.match(err.message, new RegExp(`Medical source publisher \\(v2\\): Host available memory ${availableMiB} MiB is below the ${err.requiredMiB} MiB business-write floor \\[pre-endorse\\] \\(profile: ${profile}\\)`));
+        return true;
+      });
+      assert.equal(endorsed, false);
+    }
+  }
+});
+
+test("dev-lite v3 medical and Bank S-D publishers enforce 700 MiB / 600 MiB boundaries and reject invalid profiles", async () => {
+  const MIB = 1024 * 1024;
+  assert.throws(
+    () => createDevLiteV3Publishers({ store: {}, legacyStore: {}, keys: {}, registry: [], withDevLitePeer: async () => {}, memoryProfile: "500" }),
+    /Invalid memory profile/
+  );
+
+  for (const [profile, availableMiB, shouldPass] of [
+    ["standard", 699, false],
+    ["standard", 700, true],
+    ["low-memory", 599, false],
+    ["low-memory", 600, true],
+  ]) {
+    let calls = 0;
+    const publishers = createDevLiteV3Publishers({
+      store: { latest: async () => null },
+      legacyStore: { latest: async () => null },
+      keys: {},
+      registry: [],
+      availableMemory: () => availableMiB * MIB,
+      memoryProfile: profile,
+      withDevLitePeer: async () => {
+        calls++;
+        throw new Error("STOP_AFTER_MEMORY_CHECK");
+      },
+    });
+
+    if (shouldPass) {
+      await assert.rejects(publishers.medical({ claimId: claim.id, claimVersion: 1 }), /STOP_AFTER_MEMORY_CHECK/);
+      await assert.rejects(publishers.payment({ claimId: claim.id, claimVersion: 1, bankId: "bank-1" }), /STOP_AFTER_MEMORY_CHECK/);
+      assert.ok(calls >= 2);
+    } else {
+      await assert.rejects(publishers.medical({ claimId: claim.id, claimVersion: 1 }), (err) => {
+        assert.equal(err.sourceCode, "PUBLISHER_MEMORY_FLOOR");
+        assert.equal(err.component, "Medical source publisher (v3)");
+        assert.equal(err.availableMiB, availableMiB);
+        assert.equal(err.requiredMiB, profile === "low-memory" ? 600 : 700);
+        assert.equal(err.memoryProfile, profile);
+        return true;
+      });
+      await assert.rejects(publishers.payment({ claimId: claim.id, claimVersion: 1, bankId: "bank-1" }), (err) => {
+        assert.equal(err.sourceCode, "PUBLISHER_MEMORY_FLOOR");
+        assert.equal(err.component, "Bank S-D payment publisher");
+        assert.equal(err.availableMiB, availableMiB);
+        assert.equal(err.requiredMiB, profile === "low-memory" ? 600 : 700);
+        assert.equal(err.memoryProfile, profile);
+        return true;
+      });
+      assert.equal(calls, 0);
+    }
+  }
 });

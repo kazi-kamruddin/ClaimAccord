@@ -28,7 +28,7 @@ function Breakdown({ title, values }: { title: string; values: Record<string, nu
               <div className="distributionItem" key={label}>
                 <div className="distributionHeader">
                   <StatusBadge status={label} tone={tone} />
-                  <span>{value} ({pct}%)</span>
+                  <span className="distributionCount">{value} ({pct}%)</span>
                 </div>
                 <div className="distributionTrack" aria-hidden="true">
                   <div className={`distributionFill distributionFill-${tone}`} style={{ width: `${Math.max(pct, value > 0 ? 4 : 0)}%` }} />
@@ -55,9 +55,9 @@ export default async function ResearchPage() {
         <div className="shell workspace researchSection">
           <header className="workspaceHeader">
             <div>
-              <span className="kicker">Ledger-derived research</span>
-              <h1 className="workspaceTitle">Block-Insure thesis dashboard</h1>
-              <p>Descriptive measurements with explicit provenance and interpretation boundaries.</p>
+              <span className="kicker">Network analytics</span>
+              <h1 className="workspaceTitle">Operations &amp; Assurance Analytics</h1>
+              <p>Live portfolio, adjudication, verification, and audit metrics derived directly from the consortium ledger.</p>
             </div>
             <Link className="secondary button" href="/workspace">Back to workspace</Link>
           </header>
@@ -65,9 +65,9 @@ export default async function ResearchPage() {
           {!snapshot ? (
             <section className="dashboardUnavailable" aria-live="polite">
               <div>
-                <StatusBadge status="DEGRADED" label="Ledger snapshot unavailable" tone="pending" />
-                <h2>Fabric peer connectivity is required for live thesis metrics</h2>
-                <p>Retry when the Fabric network is available, or return to your workspace.</p>
+                <StatusBadge status="DEGRADED" label="Analytics snapshot unavailable" tone="pending" />
+                <h2>Network peer connectivity is required for live operational metrics</h2>
+                <p>Retry when the ledger network is available, or return to your workspace.</p>
               </div>
               <div className="evidenceActions">
                 <form action="/research" method="get">
@@ -81,20 +81,20 @@ export default async function ResearchPage() {
               <section className="roleDashboard">
                 <div className="dashboardIntro">
                   <div>
-                    <span className="kicker">Reproducible snapshot</span>
-                    <h2>Fabric schema {snapshot.provenance.ledgerSchemaVersion}</h2>
+                    <span className="kicker">Verified ledger snapshot</span>
+                    <h2>Active ledger snapshot</h2>
                   </div>
-                  <p>Hash <code className="monoWrap">{snapshot.reproducibilityHash}</code></p>
+                  <p>Schema v{snapshot.provenance.ledgerSchemaVersion} · Hash <code className="monoWrap">{snapshot.reproducibilityHash}</code></p>
                 </div>
 
                 <div className="researchBand">
                   <div className="researchBandHeading">
-                    <span className="kicker">Band 1</span>
+                    <span className="kicker">Portfolio &amp; Adjudication</span>
                     <h2>Portfolio &amp; governed adjudication</h2>
-                    <p>Active world-state counts, requested liability totals, and multi-auditor review latency.</p>
+                    <p>Active ledger counts, requested liability totals, and multi-auditor review latency.</p>
                   </div>
                   <div className="metricGrid">
-                    <article className="metricCard"><span>Policies</span><strong>{snapshot.portfolio.policies}</strong><small>Current world state</small></article>
+                    <article className="metricCard"><span>Policies</span><strong>{snapshot.portfolio.policies}</strong><small>Active ledger records</small></article>
                     <article className="metricCard"><span>Claims</span><strong>{snapshot.portfolio.claims}</strong><small>{formatMinor(snapshot.portfolio.claimAmountMinor)} requested</small></article>
                     <article className="metricCard"><span>Open liability</span><strong>{formatMinor(snapshot.financialOperations.openLiabilityMinor)}</strong><small>Unpaid claim and benefit obligations</small></article>
                     <article className="metricCard"><span>Review rounds</span><strong>{snapshot.adjudication.reviewRounds}</strong><small>{formatDuration(snapshot.adjudication.meanClosureLatencyMs)} mean closure</small></article>
@@ -104,7 +104,7 @@ export default async function ResearchPage() {
 
                 <div className="researchBand">
                   <div className="researchBandHeading">
-                    <span className="kicker">Band 2</span>
+                    <span className="kicker">Verification Consensus</span>
                     <h2>Oracle consensus &amp; privacy-preserving verification</h2>
                     <p>Certificate-bound 2-of-3 Oracle quorum stability and zero-violation agreement checks.</p>
                   </div>
@@ -113,7 +113,7 @@ export default async function ResearchPage() {
                     <article className="metricCard"><span>Oracle agreement</span><strong>{snapshot.oracleConsensus.agreementBps === null ? "—" : `${(snapshot.oracleConsensus.agreementBps / 100).toFixed(1)}%`}</strong><small>{snapshot.oracleConsensus.revealedResults} certificate-bound reveals</small></article>
                     <article className="metricCard"><span>Quorum reached with two reveals</span><strong>{snapshot.oracleConsensus.quorumReachedWithTwoReveals}</strong><small>{snapshot.oracleConsensus.meanRevealParticipationBps === null ? "No finalized requests" : `${(snapshot.oracleConsensus.meanRevealParticipationBps / 100).toFixed(1)}% mean reveal participation`}</small></article>
                     <article className="metricCard"><span>Finalizations with competing results</span><strong>{snapshot.oracleConsensus.competingResultFinalizations}</strong><small>More than one distinct result hash</small></article>
-                    <article className="metricCard"><span>Fault survival</span><strong>{snapshot.oracleConsensus.faultSurvival}</strong><small>Recorded fault-injection trials reaching consensus</small></article>
+                    <article className="metricCard"><span>Resilience events</span><strong>{snapshot.oracleConsensus.faultSurvival}</strong><small>Degraded verification rounds reaching quorum</small></article>
                     <article className="metricCard"><span>Oracle safety violations</span><strong>{snapshot.oracleConsensus.safetyViolations}</strong><small>Multiple quorum hashes in one request</small></article>
                     <article className="metricCard"><span>Private credentials / proofs</span><strong>{snapshot.privacyPreservingVerification.credentials} / {snapshot.privacyPreservingVerification.presentations}</strong><small>{snapshot.privacyPreservingVerification.privacyBoundOracleRequests} Oracle requests proof-bound</small></article>
                   </div>
@@ -121,8 +121,8 @@ export default async function ResearchPage() {
 
                 <div className="researchBand">
                   <div className="researchBandHeading">
-                    <span className="kicker">Band 3</span>
-                    <h2>Fraud advisory boundary, evidence &amp; provenance</h2>
+                    <span className="kicker">Risk &amp; Evidence Governance</span>
+                    <h2>Risk advisory boundary, evidence &amp; provenance</h2>
                     <p>Advisory decision-support bounds, explicit access grants, and event projection checkpoint.</p>
                   </div>
                   <div className="metricGrid">
@@ -142,12 +142,12 @@ export default async function ResearchPage() {
                 <Breakdown title="Evidence grant state" values={snapshot.evidenceGovernance.grantState} />
                 <Breakdown title="Evidence access purposes" values={snapshot.evidenceGovernance.accessPurpose} />
                 <article className="workCard workCardWide">
-                  <span className="kicker">Interpretation contract</span>
-                  <h2>What these numbers do not prove</h2>
+                  <span className="kicker">Reporting scope</span>
+                  <h2>Data governance &amp; reporting notes</h2>
                   <ul>{snapshot.interpretationBoundaries.map((boundary) => <li key={boundary}>{boundary}</li>)}</ul>
                   <div className="evidenceActions">
-                    <a className="primary button" download href="/api/research/snapshot?download=1">Download machine-readable snapshot</a>
-                    <a className="secondary button" href="/api/operations/events">Inspect projected events</a>
+                    <a className="primary button" download href="/api/research/snapshot?download=1">Export analytics snapshot</a>
+                    <a className="secondary button" href="/api/operations/events">Inspect event stream</a>
                   </div>
                 </article>
               </div>
@@ -156,8 +156,8 @@ export default async function ResearchPage() {
         </div>
       </main>
       <footer className="shell footer">
-        <span>Block-Insure Fabric Research</span>
-        <span>Reproducible ledger snapshot · Interpretation boundaries enforced</span>
+        <span>Block-Insure Analytics</span>
+        <span>Verified ledger snapshot · Governance boundaries enforced</span>
       </footer>
     </>
   );

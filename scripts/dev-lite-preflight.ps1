@@ -1,16 +1,20 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [switch]$Ledger,
     [switch]$ClockOnly,
     [switch]$R2Demo,
-    [ValidateSet('insurer', 'hospital', 'auditor', 'bank', 'oracle')][string]$ClockPeer = 'insurer'
+    [ValidateSet('insurer', 'hospital', 'auditor', 'bank', 'oracle')][string]$ClockPeer = 'insurer',
+    [ValidateSet('Standard', 'LowMemory')][string]$MemoryProfile = 'Standard',
+    [string]$ProfilePath
 )
 # Read-only checks before a dev-lite demo. Changes nothing.
 # -Ledger requires ledger checks even when the dev-lite orderer is stopped.
 # -ClockOnly checks the peer clock without evaluating chaincode.
 $ErrorActionPreference = 'Stop'
+if (!$ProfilePath) { $ProfilePath = Join-Path $PSScriptRoot 'profiles/dev-lite-190.json' }
 $root = Split-Path -Parent $PSScriptRoot
-$definition = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'profiles/dev-lite-190.json') | ConvertFrom-Json
+$ProfilePath = (Resolve-Path -LiteralPath $ProfilePath).Path
+$definition = Get-Content -Raw -LiteralPath $ProfilePath | ConvertFrom-Json
 if ($definition.repoRoot) { $root = $definition.repoRoot }
 $state = Join-Path $root 'data/dev-lite'
 $results = [Collections.Generic.List[object]]::new()
@@ -48,24 +52,35 @@ if ($ClockOnly) {
     exit 0
 }
 
+$dockerAvailable = $false
 try {
     $null = & docker info --format '{{.ServerVersion}}' 2>$null
     if ($LASTEXITCODE) { throw 'docker info failed' }
+    $dockerAvailable = $true
     Report 'Docker Desktop' 'PASS' 'Engine is reachable'
 } catch { Report 'Docker Desktop' 'FAIL' 'Start Docker Desktop and wait for "Engine running"' }
 
-$orderers = @(& docker ps --filter 'label=com.docker.compose.service=orderer' --format '{{.Names}}' 2>$null)
-$devLiteOrderers = @(& docker ps --filter 'label=com.docker.compose.service=orderer' --filter 'label=com.docker.compose.project=block-insure-dev-lite' --format '{{.Names}}' 2>$null)
-$foreign = @($orderers | Where-Object { $_ -and $devLiteOrderers -notcontains $_ })
-if ($foreign.Count) { Report 'Other Fabric networks' 'FAIL' "Stop these first: $($foreign -join ', ')" }
-else { Report 'Other Fabric networks' 'PASS' $(if ($devLiteOrderers.Count) { 'Only dev-lite is running' } else { 'None running' }) }
-$clockOk = Test-PeerClock ($Ledger -or $devLiteOrderers.Count -gt 0)
+$devLiteOrderers = @()
+$foreign = @()
+$clockOk = $false
+if ($dockerAvailable) {
+    $orderers = @(& docker ps --filter 'label=com.docker.compose.service=orderer' --format '{{.Names}}' 2>$null)
+    $devLiteOrderers = @(& docker ps --filter 'label=com.docker.compose.service=orderer' --filter 'label=com.docker.compose.project=block-insure-dev-lite' --format '{{.Names}}' 2>$null)
+    $foreign = @($orderers | Where-Object { $_ -and $devLiteOrderers -notcontains $_ })
+    if ($foreign.Count) { Report 'Other Fabric networks' 'FAIL' "Stop these first: $($foreign -join ', ')" }
+    else { Report 'Other Fabric networks' 'PASS' $(if ($devLiteOrderers.Count) { 'Only dev-lite is running' } else { 'None running' }) }
+    $clockOk = Test-PeerClock ($Ledger -or $devLiteOrderers.Count -gt 0)
 
-$volumes = @(& docker volume ls --format '{{.Name}}' 2>$null)
-$expected = 'orderer','peer-auditor','peer-bank','peer-hospital','peer-insurer','peer-oracle' | ForEach-Object { "block-insure-dev-lite_$_" }
-$missing = @($expected | Where-Object { $volumes -notcontains $_ })
-if ($missing.Count) { Report 'Ledger volumes' 'FAIL' "Missing: $($missing -join ', '). Do not bootstrap; restore from data/dev-lite/backups." }
-else { Report 'Ledger volumes' 'PASS' 'All six dev-lite volumes exist' }
+    $volumes = @(& docker volume ls --format '{{.Name}}' 2>$null)
+    $expected = 'orderer','peer-auditor','peer-bank','peer-hospital','peer-insurer','peer-oracle' | ForEach-Object { "block-insure-dev-lite_$_" }
+    $missing = @($expected | Where-Object { $volumes -notcontains $_ })
+    if ($missing.Count) { Report 'Ledger volumes' 'FAIL' "Missing: $($missing -join ', '). Do not bootstrap; restore from data/dev-lite/backups." }
+    else { Report 'Ledger volumes' 'PASS' 'All six dev-lite volumes exist' }
+} else {
+    Report 'Other Fabric networks' 'INFO' 'Skipped (Docker Desktop stopped)'
+    Report 'Peer clock skew' 'INFO' 'Skipped (Docker Desktop stopped)'
+    Report 'Ledger volumes' 'INFO' 'Skipped (Docker Desktop stopped)'
+}
 
 foreach ($file in 'enrollment-complete','app-secrets.json') {
     if (Test-Path -LiteralPath (Join-Path $state $file)) { Report "data/dev-lite/$file" 'PASS' 'Present' }
@@ -77,15 +92,19 @@ if ($backups.Count) { Report 'Volume backup' 'PASS' "Latest: $($backups[-1].Name
 if ($R2Demo) {
     $runtime = & {
         $ErrorActionPreference = 'Continue'
-        & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs') 2>$null
+        & node (Join-Path $PSScriptRoot 'r2-demo-runtime.mjs') --profile $ProfilePath 2>$null
     }
     if ($LASTEXITCODE) {
         Report 'R2 package and binary pin' 'FAIL' 'The active sequence or exact retained R2 package is unavailable.'
     } else {
         $runtime = $runtime | ConvertFrom-Json
         Report 'R2 package and binary pin' 'PASS' $runtime.packageId
-        $null = & docker image inspect $runtime.image --format '{{.Id}}' 2>$null
-        Report 'Cached ccaas image' $(if ($LASTEXITCODE) { 'FAIL' } else { 'PASS' }) $runtime.image
+        if ($dockerAvailable) {
+            $null = & docker image inspect $runtime.image --format '{{.Id}}' 2>$null
+            Report 'Cached ccaas image' $(if ($LASTEXITCODE) { 'FAIL' } else { 'PASS' }) $runtime.image
+        } else {
+            Report 'Cached ccaas image' 'INFO' "Skipped (Docker Desktop stopped): $($runtime.image)"
+        }
     }
     $server = Join-Path $root 'apps/web/.next/standalone/server.js'
     Report 'Production web build' $(if (Test-Path -LiteralPath $server -PathType Leaf) { 'PASS' } else { 'FAIL' }) 'Standalone build must be prepared with Fabric stopped.'
@@ -95,6 +114,12 @@ if ($R2Demo) {
         }
     })
     Report 'Retained source signing keys' $(if ($missingKeys.Count) { 'FAIL' } else { 'PASS' }) $(if ($missingKeys.Count) { "Missing: $($missingKeys -join ', ')" } else { 'Present' })
+    if ($definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml') {
+        $bankFiles = @('keys/S-D.pem','issuer-registry.json' | Where-Object {
+            -not (Test-Path -LiteralPath (Join-Path $state "source-adapters-bank/$_") -PathType Leaf)
+        })
+        Report 'Retained Bank publisher files' $(if ($bankFiles.Count) { 'FAIL' } else { 'PASS' }) $(if ($bankFiles.Count) { "Missing: $($bankFiles -join ', ')" } else { 'Present' })
+    }
 } elseif ($definition.r2CandidateRuntime) {
     $r2Directory = Join-Path $root $definition.r2CandidateRuntime.packageDirectory
     $r2Files = @('insurance-contract', 'SHA256SUMS', 'package-id.txt')
@@ -106,18 +131,24 @@ if ($R2Demo) {
 }
 
 $ports = @($definition.webPort, 3311, 3312, 3313, 3330)
-if ($R2Demo) { $ports += @($definition.r2Demo.directAdapterPorts) + @($definition.r2Demo.mirrorAdapterPorts) }
+if ($R2Demo) {
+    $ports += @($definition.r2Demo.directAdapterPorts) + @($definition.r2Demo.mirrorAdapterPorts)
+    if ($definition.chaincodeVersion -in '1.10.0-ml','1.11.0-ml') { $ports += 3414 }
+}
 $busy = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
 if ($busy.Count) { Report 'App ports' 'WARN' "Already in use: $($busy -join ', ') (an app may already be running)" } else { Report 'App ports' 'PASS' "$($ports -join ', ') are free" }
 
 $os = Get-CimInstance Win32_OperatingSystem
 $freeMb = [int]($os.FreePhysicalMemory / 1024)
 if ($R2Demo) {
-    $limits = $definition.r2Demo
-    Report 'Free memory' $(if ($freeMb -ge $limits.screenshotMemoryFloorMb) { 'PASS' } else { 'WARN' }) `
-        "$freeMb MB available. Floors: lifecycle $($limits.lifecycleMemoryFloorMb), business writes $($limits.writeMemoryFloorMb), screenshots $($limits.screenshotMemoryFloorMb) MB."
+    $preflightProfileId = if ($MemoryProfile -eq 'LowMemory') { 'low-memory' } else { 'standard' }
+    $limits = $definition.r2Demo.memoryProfiles.$preflightProfileId
+    if (-not $limits) { throw "Memory profile '$preflightProfileId' is missing from $ProfilePath." }
+    Report 'Memory profile' 'INFO' "$preflightProfileId ($($limits.writeMemoryFloorMiB) MiB business-write floor$(if ($preflightProfileId -eq 'low-memory') { ' — opt-in experimental' } else { ' — standard default' }))"
+    Report 'Free memory' $(if ($freeMb -ge $limits.screenshotMemoryFloorMiB) { 'PASS' } else { 'WARN' }) `
+        "$freeMb MiB available. Floors: lifecycle $($limits.lifecycleMemoryFloorMiB), business writes $($limits.writeMemoryFloorMiB), screenshots $($limits.screenshotMemoryFloorMiB) MiB (targets: warmed $($limits.recommendedWarmedHeadroomMiB), pre-start $($limits.recommendedPreStartHeadroomMiB) MiB)."
 } else {
-    Report 'Free memory' $(if ($freeMb -ge 2500) { 'PASS' } elseif ($freeMb -ge 1500) { 'WARN' } else { 'FAIL' }) "$freeMb MB free; close browsers and chat apps if below 2500 MB"
+    Report 'Free memory' $(if ($freeMb -ge 2500) { 'PASS' } elseif ($freeMb -ge 1500) { 'WARN' } else { 'FAIL' }) "$freeMb MiB free; close browsers and chat apps if below 2500 MiB"
 }
 foreach ($drive in @((Get-Item -LiteralPath $root).PSDrive.Name, $env:SystemDrive.TrimEnd(':')) | Select-Object -Unique) {
     $free = [math]::Round((Get-PSDrive $drive).Free / 1GB, 1)
@@ -130,9 +161,9 @@ if ($R2Demo) {
     Report 'Brevo email (optional)' $(if (Test-Path -LiteralPath $emailConfig) { 'PASS' } else { 'INFO' }) $(if (Test-Path -LiteralPath $emailConfig) { 'Configured; start the app with -Email' } else { 'Not configured; OTP codes appear on screen' })
 }
 
-$ledgerRequested = ($Ledger -or $devLiteOrderers.Count) -and -not $foreign.Count -and $clockOk
-if ($ledgerRequested -and $R2Demo -and $freeMb -lt $definition.r2Demo.lifecycleMemoryFloorMb) {
-    Report 'R2 ledger readback' 'FAIL' 'Available memory is below the lifecycle readback floor.'
+$ledgerRequested = $dockerAvailable -and ($Ledger -or $devLiteOrderers.Count) -and -not $foreign.Count -and $clockOk
+if ($ledgerRequested -and $R2Demo -and $freeMb -lt $limits.lifecycleMemoryFloorMiB) {
+    Report 'R2 ledger readback' 'FAIL' "Available memory ($freeMb MiB) is below the $($limits.lifecycleMemoryFloorMiB) MiB lifecycle readback floor."
     $ledgerRequested = $false
 }
 if ($ledgerRequested) {
