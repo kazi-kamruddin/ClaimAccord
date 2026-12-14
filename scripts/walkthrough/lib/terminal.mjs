@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "./config.mjs";
+import { PresentationTerminal, sanitizeTerminalText } from "./terminal-presenter.mjs";
 import { focusWindow } from "./windows-focus.mjs";
 
 export function parseR2StatusOutput(text) {
@@ -83,17 +84,26 @@ export function createTamperedDossier(sourceObj, poishaDelta = 1) {
 }
 
 export class TerminalRunner {
-  constructor({ runDir, checkpoint, foregroundSwitch = true }) {
+  constructor({ runDir, checkpoint, foregroundSwitch = true, presentationTerminal = false, presenter = null }) {
     this.logsDir = path.join(runDir, "logs");
     mkdirSync(this.logsDir, { recursive: true });
     this.checkpoint = checkpoint;
     this.foregroundSwitch = foregroundSwitch;
+    this.presenter =
+      presenter ??
+      (presentationTerminal
+        ? new PresentationTerminal({ runDir, enabled: true, foregroundSwitch })
+        : null);
     this.cmdCounter = readdirSync(this.logsDir).reduce((highest, file) =>
       Math.max(highest, Number(/^(\d+)-/.exec(file)?.[1] ?? 0)), 0);
   }
 
-  banner(title, subtitle = "") {
-    if (this.foregroundSwitch) focusWindow("console", { enabled: true });
+  async banner(title, subtitle = "", { showTerminal = false } = {}) {
+    if (this.presenter && showTerminal) {
+      await this.presenter.writeBanner(title, subtitle);
+    } else if (!this.presenter && showTerminal && this.foregroundSwitch) {
+      focusWindow("console", { enabled: true });
+    }
     const bar = "=".repeat(76);
     console.log(`\n${bar}`);
     console.log(`  ${title}`);
@@ -101,19 +111,38 @@ export class TerminalRunner {
     console.log(`${bar}\n`);
   }
 
-  async runCommand(command, args, { label = command, logName, allowNonZero = false, timeoutMs = 300_000 } = {}) {
+  async writePresenterOutput(title, bodyText) {
+    if (this.presenter) {
+      if (title) await this.presenter.writeBanner(title);
+      if (bodyText) this.presenter.writeChunk("stdout", `${bodyText}\n`);
+    }
+  }
+
+  async closePresenter() {
+    if (this.presenter) {
+      await this.presenter.close();
+    }
+  }
+
+  async runCommand(command, args, { label = command, logName, allowNonZero = false, timeoutMs = 300_000, quietTerminal = false } = {}) {
     this.cmdCounter++;
-    if (this.foregroundSwitch) focusWindow("console", { enabled: true });
+    const cmdLine = `${command} ${args.join(" ")}`;
+    if (this.presenter && !quietTerminal) {
+      await this.presenter.writeBanner(label);
+      await this.presenter.writeCommand(cmdLine);
+    } else if (!this.presenter && this.foregroundSwitch && !quietTerminal) {
+      focusWindow("console", { enabled: true });
+    }
     const stamp = String(this.cmdCounter).padStart(3, "0");
     const safeName = (logName || label).replace(/[^A-Za-z0-9._-]+/g, "_");
     const logPath = path.join(this.logsDir, `${stamp}-${safeName}.log`);
 
-    console.log(`$ ${command} ${args.join(" ")}`);
+    console.log(`$ ${sanitizeTerminalText(cmdLine)}`);
     const started = Date.now();
     const { code, stdout, stderr } = await new Promise((resolve, reject) => {
       const child = spawn(command, args, {
         cwd: REPO_ROOT,
-        windowsHide: false,
+        windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
       });
       let out = "";
@@ -126,11 +155,17 @@ export class TerminalRunner {
         const text = chunk.toString("utf8");
         out += text;
         process.stdout.write(text);
+        if (this.presenter && !quietTerminal) {
+          this.presenter.writeChunk("stdout", text);
+        }
       });
       child.stderr.on("data", (chunk) => {
         const text = chunk.toString("utf8");
         err += text;
         process.stderr.write(text);
+        if (this.presenter && !quietTerminal) {
+          this.presenter.writeChunk("stderr", text);
+        }
       });
       child.on("error", (error) => {
         clearTimeout(timer);
@@ -149,9 +184,14 @@ export class TerminalRunner {
       });
     });
 
+    const elapsedMs = Date.now() - started;
+    if (this.presenter && !quietTerminal) {
+      this.presenter.writeResult(code, elapsedMs);
+    }
+
     writeFileSync(
       logPath,
-      `$ ${command} ${args.join(" ")}\nexit=${code} (${Date.now() - started}ms)\n\n--- STDOUT ---\n${stdout}\n--- STDERR ---\n${stderr}\n`,
+      `$ ${command} ${args.join(" ")}\nexit=${code} (${elapsedMs}ms)\n\n--- STDOUT ---\n${stdout}\n--- STDERR ---\n${stderr}\n`,
       "utf8",
     );
 
@@ -169,10 +209,11 @@ export class TerminalRunner {
     );
   }
 
-  async checkR2Status(label = "status") {
+  async checkR2Status(label = "status", { quietTerminal = false } = {}) {
     const res = await this.runPowerShell(["-File", ".\\scripts\\r2-demo.ps1", "Status"], {
       label: `r2-demo Status (${label})`,
       logName: `r2-status-${label}`,
+      quietTerminal,
     });
     const parsed = parseR2StatusOutput(res.stdout);
     this.checkpoint?.recordRamSample({ label, ...parsed });
@@ -199,7 +240,7 @@ export class TerminalRunner {
   async ensureWorkerTopology(expectedWorkerNums, label = "topology") {
     const expected = [...new Set(expectedWorkerNums)].sort((a, b) => a - b);
     const expectedNames = expected.map((n) => `oracle${n}`);
-    const pre = await this.checkR2Status(`${label}-pre`);
+    const pre = await this.checkR2Status(`${label}-pre`, { quietTerminal: true });
     const activeNums = new Set(
       (pre.workers ?? [])
         .map((name) => /^oracle([1-3])$/.exec(name)?.[1])

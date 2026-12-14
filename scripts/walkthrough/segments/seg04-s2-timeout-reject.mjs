@@ -1,4 +1,5 @@
 import { STAFF_ACCOUNTS } from "../lib/config.mjs";
+import { presentClick, presentFrameResult } from "../lib/choreography.mjs";
 import { demonstrateHistoricalExample } from "../lib/historical-showcase.mjs";
 import { isOracleFinalized } from "../lib/ledger-reconcile.mjs";
 import { pause, waitUntilDeadline } from "../lib/pacing.mjs";
@@ -17,9 +18,15 @@ export const title = "Segment 4 (S2) — Super-Clean ML [0] -> 180s Bank Timeout
 export const priority = "Essential";
 
 export async function run(ctx) {
-  const { plan, checkpoint, browser, evidence, terminal, speed, signal } = ctx;
+  const { plan, checkpoint, browser, evidence, terminal, speed, signal, choreography } = ctx;
   const sc = plan.scenarios.S2;
-  terminal.banner(`SEGMENT 4 (S2): ${sc.scenarioKey} — Missing independent payment evidence`);
+  await terminal.banner(`SEGMENT 4 (S2): ${sc.scenarioKey} — Missing independent payment evidence`);
+  await choreography?.setStage(null, {
+    scenario: "S2 · Missing Payment Evidence",
+    role: "Hospital / Customer",
+    action: "Submitting second diagnostic claim without Bank S-D payment",
+    progress: "Phase · Intake & Claim",
+  });
 
   const { claimId } = await runCommonStageAUI(ctx, sc, {
     customerKey: "sumit",
@@ -29,7 +36,7 @@ export async function run(ctx) {
 
   let { view } = await ensureOracleRound1CompleteUI(ctx, {
     claimId,
-    label: "S2 Round 1 REQUEST_EVIDENCE",
+    label: "S2 Round 1 Oracle decision",
     timeoutMs: 120_000,
     speed,
     targetPredicate: (v) =>
@@ -97,23 +104,48 @@ export async function run(ctx) {
       expectedIdentity: STAFF_ACCOUNTS.insurer.displayName,
       authenticateFn: (p) => signInStaffUI(p, "insurer", speed, signal),
     });
+    await choreography?.setStage(iBack, {
+      scenario: "S2 · 180s Payment Window Expiry",
+      role: "Insurer Administrator",
+      action: "Awaiting genuine Bank S-D payment window timeout",
+      progress: "Phase · Payment Window Countdown",
+    });
     await loadMedicalCaseUI(iBack, "claims", claimId, speed, signal);
-    const waitRes = await waitUntilDeadline(deadlineIso, { label: "S2 180s Bank S-D payment window", signal });
+    const waitStartMs = Date.now();
+    const waitRes = await waitUntilDeadline(deadlineIso, {
+      label: "S2 180s Bank S-D payment window",
+      signal,
+      onTick: async (remainingMs) => {
+        await choreography?.setWait(iBack, {
+          title: "180s Bank S-D window active",
+          detail: "No independent payment attestation submitted; closing fail-closed on expiry",
+          startedAtMs: waitStartMs,
+          remainingMs,
+        });
+      },
+    });
+    await choreography?.clearWait(iBack);
     if (waitRes.exceededCap) throw new Error(waitRes.reason);
 
     view = await loadMedicalCaseUI(iBack, "claims", claimId, speed, signal);
     const closeBtn = iBack.locator("#medical-review").getByRole("button", { name: "Close timed-out Oracle request", exact: true });
     if (await closeBtn.isVisible().catch(() => false)) {
       const req = iBack.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/review" && r.request().method() === "POST");
-      await closeBtn.click();
+      await presentClick(iBack, closeBtn, { speedKey: speed, signal, choreography });
       const resp = await req;
       if (!resp.ok()) throw new Error(`Close timed-out Oracle request failed: ${await resp.text()}`);
       view = await loadMedicalCaseUI(iBack, "claims", claimId, speed, signal);
+      await presentFrameResult(iBack, iBack.locator("#medical-review"), {
+        speedKey: speed,
+        pauseKind: "afterOracleDecisionMs",
+        signal,
+        choreography,
+      });
     }
   }
 
   const direct = view.oracle?.decision === "PANEL_REVIEW" && !checkpoint.state.scenarios.S2?.paymentWindow;
-  if (direct && plan.profile !== "rehearsal") throw new Error("S2 referred directly; payment timeout unavailable.");
+  if (direct && !plan.allowHistorical && plan.profile !== "rehearsal") throw new Error("S2 referred directly; payment timeout unavailable.");
   checkpoint.recordScenario("S2", { directReferral: direct });
   let finalView = view;
   if (view.claim.status !== "REJECTED") {

@@ -31,6 +31,13 @@ export const SEGMENT_ORDER = Object.freeze([
   "seg14-final-health",
 ]);
 
+export const VALIDATION_SEGMENT_ORDER = Object.freeze([
+  "seg01-health",
+  "seg02-onboarding",
+  "seg03-s1-auto-payout",
+  "seg13-dossier-tamper",
+]);
+
 export const STAFF_ACCOUNTS = Object.freeze({
   insurer: {
     accountId: "insurer-admin",
@@ -160,9 +167,15 @@ export function parseCliArgs(argv, now = new Date()) {
       date: { type: "string", default: "" },
       "memory-profile": { type: "string" },
       "restart-after-onboarding": { type: "string" },
+      "allow-historical": { type: "boolean", default: false },
       "record-video": { type: "boolean", default: false },
       "allow-after-hours": { type: "boolean", default: false },
       "no-foreground-switch": { type: "boolean", default: false },
+      choreography: { type: "string", default: "auto" },
+      "no-choreography": { type: "boolean", default: false },
+      "no-overlay": { type: "boolean", default: false },
+      "no-cursor": { type: "boolean", default: false },
+      "no-terminal-window": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -176,19 +189,46 @@ export function parseCliArgs(argv, now = new Date()) {
     throw new Error(`Invalid --profile "${profile}". Expected "rehearsal" or "presentation".`);
   }
 
-  const defaultPace = profile === "presentation" ? "presentation" : "fast";
+  let mode = values.mode;
+  if (values.resume && mode === "full") {
+    mode = "resume";
+  }
+  if (!["full", "scenario", "resume", "validation", "defence"].includes(mode)) {
+    throw new Error(`Invalid --mode "${mode}". Expected "full", "scenario", "resume", "validation", or "defence".`);
+  }
+  if (mode === "validation" && profile === "presentation") {
+    throw new Error('--mode=validation requires synthetic rehearsal identities (--profile=rehearsal), never --profile=presentation.');
+  }
+
+  if (mode === "defence" && profile !== "presentation") {
+    throw new Error("Defence mode requires --profile=presentation.");
+  }
+  if (values["allow-historical"] && (profile !== "presentation" || !["full", "resume", "defence"].includes(mode))) {
+    throw new Error("--allow-historical requires a full presentation or its resume.");
+  }
+  const defaultPace = profile === "presentation" || mode === "validation" ? "presentation" : "fast";
   const pace = values.pace ?? defaultPace;
   if (!["fast", "presentation"].includes(pace)) {
     throw new Error(`Invalid --pace "${pace}". Expected "fast" or "presentation".`);
   }
 
-  let mode = values.mode;
-  if (values.resume && mode === "full") {
-    mode = "resume";
+  const rawChoreo = String(values.choreography ?? "auto").trim().toLowerCase();
+  if (!["auto", "on", "off"].includes(rawChoreo)) {
+    throw new Error(`Invalid --choreography "${values.choreography}". Expected "auto", "on", or "off".`);
   }
-  if (!["full", "scenario", "resume"].includes(mode)) {
-    throw new Error(`Invalid --mode "${mode}". Expected "full", "scenario", or "resume".`);
-  }
+  const choreographyExplicit =
+    rawChoreo !== "auto" ||
+    Boolean(values["no-choreography"] || values["no-overlay"] || values["no-cursor"] || values["no-terminal-window"]);
+  const choreographyMode = values["no-choreography"] ? "off" : rawChoreo;
+  const choreographyEnabled =
+    choreographyMode === "on" ? true : choreographyMode === "off" ? false : pace === "presentation";
+  const choreography = Object.freeze({
+    mode: choreographyMode,
+    enabled: choreographyEnabled,
+    showCursor: choreographyEnabled && !values["no-cursor"],
+    showOverlay: choreographyEnabled && !values["no-overlay"],
+    terminalWindow: choreographyEnabled && !values["no-terminal-window"] && !values["no-foreground-switch"],
+  });
 
   const scenario = values.scenario.trim();
   if (mode === "scenario") {
@@ -222,6 +262,7 @@ export function parseCliArgs(argv, now = new Date()) {
 
   return {
     help: false,
+    allowHistorical: mode === "defence" || values["allow-historical"],
     profile,
     pace,
     mode,
@@ -234,6 +275,9 @@ export function parseCliArgs(argv, now = new Date()) {
     recordVideo: Boolean(values["record-video"]),
     allowAfterHours: Boolean(values["allow-after-hours"]),
     noForegroundSwitch: Boolean(values["no-foreground-switch"]),
+    paceExplicit: values.pace !== undefined,
+    choreographyExplicit,
+    choreography,
   };
 }
 
@@ -247,14 +291,21 @@ export function formatCliUsage() {
     "",
     "Options:",
     "  --profile <rehearsal|presentation>       Fixture isolation profile (default: rehearsal)",
-    "  --pace <fast|presentation>               Adaptive UI pacing (default matches profile)",
-    "  --mode <full|scenario|resume>            Execution mode (default: full)",
+    "  --pace <fast|presentation>               Adaptive UI pacing (default matches profile/validation)",
+    "  --mode <full|scenario|resume|validation|defence> Execution mode (default: full; validation=short recorded S1+dossier check)",
     "  --scenario <seg01-health|...>            Target segment for scenario mode or resume override",
     "  --run-id <id>                            Run directory ID (required for resume)",
     "  --resume                                 Alias for --mode=resume",
     "  --date <YYYY-MM-DD>                      Service date in Asia/Dhaka (default: today Dhaka)",
     "  --memory-profile <standard|low-memory>   Business-write memory floor (default: standard=700 MiB)",
     "  --restart-after-onboarding <true|false>  Restart stack without -Onboarding after Stage 0 (default: true)",
+    "  --choreography <auto|on|off>             Presentation cursor, overlay, framing & terminal mode (default: auto)",
+    "  --no-choreography                        Disable presentation cursor, overlay, and terminal window",
+    "  --no-overlay                             Hide the presentation guidance overlay",
+    "  --no-cursor                              Hide the injected demonstration cursor & click ripple",
+    "  --no-terminal-window                     Keep CLI output in parent console instead of presenter window",
+    "  --mode=defence                          One live presentation customer plus verified historical outcomes",
+    "  --allow-historical                       Presentation only: verified historical examples alongside live panels",
     "  --record-video                           Also save Playwright per-context videos (off by default)",
     "  --allow-after-hours                      Bypass 06:00-23:55 Asia/Dhaka clock guard",
     "  --no-foreground-switch                   Skip OS SetForegroundWindow calls",

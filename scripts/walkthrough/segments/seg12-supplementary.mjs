@@ -2,9 +2,10 @@ import { REPO_ROOT, STAFF_ACCOUNTS } from "../lib/config.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { hydrateAuditSeedShare, prepareAuditSeedShare } from "../lib/crypto-vault.mjs";
+import { presentClick, presentFrameResult, presentType } from "../lib/choreography.mjs";
 import { demonstrateHistoricalExample } from "../lib/historical-showcase.mjs";
 import { computeMedicalEpisodeId, isOracleFinalized, readBankCenterStrict, readMedicalIntakeStrict } from "../lib/ledger-reconcile.mjs";
-import { pause, smoothScrollIntoView, waitUntilDeadline } from "../lib/pacing.mjs";
+import { waitUntilDeadline } from "../lib/pacing.mjs";
 import {
   acquireMedicalPolicyUI,
   confirmPatientPaymentUI,
@@ -34,22 +35,21 @@ function toLocalDateTimeInputValue(dateObj) {
   );
 }
 
-async function openAuditCardAndRead(page, periodId, speed = "fast", signal) {
+async function openAuditCardAndRead(page, periodId, speed = "fast", signal, choreography = null) {
   const details = page.locator("details.auditPeriodCard");
-  await smoothScrollIntoView(details, speed, signal);
   const isOpen = await details.getAttribute("open");
   if (isOpen === null) {
-    await details.locator("summary").click();
+    await presentClick(page, details.locator("summary"), { speedKey: speed, signal, choreography });
   }
   await details.getByLabel("Audit period ID", { exact: true }).fill(periodId);
   const readBtn = details.getByRole("button", { name: "Read period", exact: true });
-  await readBtn.click();
+  await presentClick(page, readBtn, { speedKey: speed, signal, choreography });
   return details;
 }
 
 export async function run(ctx) {
-  const { plan, checkpoint, browser, evidence, terminal, speed, vault, signal } = ctx;
-  terminal.banner("SEGMENT 12: S8 Audit Sampling, S9 Approval Retirement, Waiting Guard & Governance");
+  const { plan, checkpoint, terminal, choreography } = ctx;
+  await terminal.banner("SEGMENT 12: S8 Audit Sampling, S9 Approval Retirement, Waiting Guard & Governance");
 
   const s8Cust = checkpoint.state.customers.s8Audit ?? {
     ...plan.supplementary.s8AuditSampling,
@@ -65,8 +65,8 @@ export async function run(ctx) {
   // =========================================================================
   // PART A: S8 Medical Audit Sampling (8 min total: +3m start / +6m end / 2m grace)
   // =========================================================================
-  const auditPrediction = checkpoint.state.liveE4Report?.rows?.find(r => r.id === "S8_audit_sampling");
-  if (plan.profile === "rehearsal" && auditPrediction?.ood && !checkpoint.state.scenarios.S8?.claimId) {
+  const auditPrediction = checkpoint.state.liveE4Report?.rows?.find(r => r.id.startsWith("S8_"));
+  if ((plan.profile === "rehearsal" || plan.allowHistorical) && auditPrediction?.ood && !checkpoint.state.scenarios.S8?.claimId) {
     console.warn("S8 deferred: E4 predicts direct referral, so no auto-approved claim is available for sampling.");
     await demonstrateHistoricalExample(ctx, "audit", { segmentId: id, screenshotPrefix: "s8" });
     checkpoint.recordScenario("S8", {
@@ -81,7 +81,13 @@ export async function run(ctx) {
 }
 
 async function runAudit(ctx) {
-  const { plan, checkpoint, browser, evidence, speed, vault, signal } = ctx;
+  const { plan, checkpoint, browser, evidence, speed, vault, signal, choreography } = ctx;
+  await choreography?.setStage(null, {
+    scenario: "S8 · Medical Audit Sampling",
+    role: "Insurer / Auditor / Hospital",
+    action: "Proposing 3-org seed-commit random audit sampling period",
+    progress: "Phase · Audit Sampling Setup",
+  });
   const sc8 = plan.scenarios.S8;
   const { claimId: claim8 } = await runCommonStageAUI(ctx, sc8, {
     customerKey: "s8Audit",
@@ -154,16 +160,29 @@ async function runAudit(ctx) {
   await evidence.captureScreenshot(hPage, id, "s8-audit-3of3-seed-commits");
 
   // 4. Wait until StartsAt, then Open period and freeze S8 claim
-  await waitUntilDeadline(startsAtIso, { label: "S8 audit period start", signal });
+  const s8StartMs = Date.now();
+  await waitUntilDeadline(startsAtIso, {
+    label: "S8 audit period start",
+    signal,
+    onTick: async (remainingMs) => {
+      await choreography?.setWait(null, {
+        title: "Awaiting S8 audit period start",
+        detail: "3-of-3 organization seed commitments locked on Fabric",
+        startedAtMs: s8StartMs,
+        remainingMs,
+      });
+    },
+  });
+  await choreography?.clearWait(null);
   const iPageOpen = await browser.getRolePage("insurer", {
     expectedWorkspace: "insurer",
     expectedIdentity: STAFF_ACCOUNTS.insurer.displayName,
     authenticateFn: (p) => signInStaffUI(p, "insurer", speed, signal),
   });
-  const iAuditOpen = await openAuditCardAndRead(iPageOpen, periodId, speed, signal);
+  const iAuditOpen = await openAuditCardAndRead(iPageOpen, periodId, speed, signal, choreography);
   const openBtn = iAuditOpen.getByRole("button", { name: "Open period and freeze claim versions", exact: true });
   await openBtn.waitFor({ state: "visible", timeout: 25_000 });
-  await openBtn.click();
+  await presentClick(iPageOpen, openBtn, { speedKey: speed, signal, choreography });
   await iAuditOpen.getByText(/Action confirmed\./).waitFor({ state: "visible", timeout: 25_000 });
 
   // 5. Run S8 through Oracle + Bank S-D -> MEDICAL_AUDIT_PENDING
@@ -211,7 +230,20 @@ async function runAudit(ctx) {
   );
 
   // 6. Wait until EndsAt, hydrate & reveal all 3 shares, finalize, and resolve S8 claim
-  await waitUntilDeadline(endsAtIso, { label: "S8 audit period end (for seed reveal)", signal });
+  const s8EndMs = Date.now();
+  await waitUntilDeadline(endsAtIso, {
+    label: "S8 audit period end (for seed reveal)",
+    signal,
+    onTick: async (remainingMs) => {
+      await choreography?.setWait(null, {
+        title: "Audit sampling window open",
+        detail: "Waiting for period end before revealing 3 organization seed shares",
+        startedAtMs: s8EndMs,
+        remainingMs,
+      });
+    },
+  });
+  await choreography?.clearWait(null);
   for (const [roleKey, sec, ws, org] of [
     ["insurer", "claims", "insurer", STAFF_ACCOUNTS.insurer.organization],
     ["auditor1", "reviews", "auditor", STAFF_ACCOUNTS.auditor1.organization],
@@ -253,11 +285,17 @@ async function runAudit(ctx) {
 }
 
 async function runRetirement(ctx, s9Cust) {
-  const { plan, checkpoint, browser, evidence, speed, signal } = ctx;
+  const { plan, checkpoint, browser, evidence, speed, signal, choreography } = ctx;
 
   // =========================================================================
   // PART B: S9 Unpaid Approval Retirement (on s9Retire)
   // =========================================================================
+  await choreography?.setStage(null, {
+    scenario: "S9 · Unpaid Approval Retirement",
+    role: "Hospital / Customer / Insurer",
+    action: "Demonstrating association revocation & unpaid approval retirement",
+    progress: "Phase · Governance Retirement",
+  });
   const sc9 = plan.scenarios.S9;
   const prior = checkpoint.state.scenarios.S9;
   const { claimId: claim9, episodeId: ep9 } = prior?.revocationStarted ? prior : await runCommonStageAUI(ctx, sc9, {
@@ -300,7 +338,7 @@ async function runRetirement(ctx, s9Cust) {
     checkpoint.recordScenario("S9", { finalStatus: s9View.claim.status, retiredHash: s9View.claim.medicalRetirementHash });
     return;
   }
-  if (plan.profile === "rehearsal" && s9View.oracle?.decision === "PANEL_REVIEW" && s9View.claim.status !== "APPROVED") {
+  if ((plan.profile === "rehearsal" || plan.allowHistorical) && s9View.oracle?.decision === "PANEL_REVIEW" && s9View.claim.status !== "APPROVED") {
     s9View = await runSealedAuditorPanelUI(ctx, {
       claimId: claim9, customerKey: "s9Retire", targetOutcome: "APPROVE",
       reasonCode: "TERMS_AND_EVIDENCE_SUPPORT",
@@ -342,16 +380,31 @@ async function runRetirement(ctx, s9Cust) {
   s9View = await loadMedicalCaseUI(iPage9c, "claims", claim9, speed, signal);
   const retireDetails = iPage9c.locator("#medical-review details").filter({ hasText: "Retire an invalidated approval" });
   await retireDetails.waitFor({ state: "visible", timeout: 25_000 });
-  await retireDetails.locator("summary").click();
-  await retireDetails.getByLabel("Retirement reason").fill("Association revoked before any settlement transfer occurred.");
+  await presentClick(iPage9c, retireDetails.locator("summary"), { speedKey: speed, signal, choreography });
+  await presentType(
+    iPage9c,
+    retireDetails.getByLabel("Retirement reason"),
+    "Association revoked before any settlement transfer occurred.",
+    { speedKey: speed, signal, choreography },
+  );
   const retReq = iPage9c.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/review" && r.request().method() === "POST");
-  await retireDetails.getByRole("button", { name: "Retire approval and release cover", exact: true }).click();
+  await presentClick(iPage9c, retireDetails.getByRole("button", { name: "Retire approval and release cover", exact: true }), {
+    speedKey: speed,
+    signal,
+    choreography,
+  });
   const retResp = await retReq;
   if (!retResp.ok()) throw new Error(`Retire approval failed: ${await retResp.text()}`);
   s9View = await loadMedicalCaseUI(iPage9c, "claims", claim9, speed, signal);
   if (!s9View.claim.medicalRetirementHash) {
     throw new Error(`Expected S9 claim ${claim9} to record medicalRetirementHash after retirement.`);
   }
+  await presentFrameResult(iPage9c, iPage9c.locator("#medical-review"), {
+    speedKey: speed,
+    pauseKind: "afterCertificateMs",
+    signal,
+    choreography,
+  });
   await evidence.captureScreenshot(iPage9c, id, "s9-approval-retired");
   checkpoint.recordScenario("S9", { finalStatus: s9View.claim.status, retiredHash: s9View.claim.medicalRetirementHash });
 }
@@ -374,11 +427,17 @@ export function waitingPeriodRefusal(text, logDir = path.join(REPO_ROOT, "data/d
 }
 
 async function runWaitingAndGovernance(ctx) {
-  const { plan, checkpoint, browser, evidence, speed, signal } = ctx;
+  const { plan, checkpoint, browser, evidence, speed, signal, choreography } = ctx;
 
   // =========================================================================
   // PART C: Waiting-Period Enforcement (HLT-SRG-2026 Surgical Shield on Rakibul)
   // =========================================================================
+  await choreography?.setStage(null, {
+    scenario: "Governance · Waiting-Period Guard",
+    role: "Customer (Rakibul)",
+    action: "Verifying on-chain 30-day Surgery waiting-period enforcement",
+    progress: "Phase · Coverage Guard",
+  });
   const rakibul = plan.customers.rakibul;
   const savedRak = checkpoint.state.customers.rakibul ?? rakibul;
   if (savedRak?.memberId && !checkpoint.state.scenarios.WAITING_PERIOD?.rejectedAsExpected) {
@@ -476,11 +535,27 @@ async function runWaitingAndGovernance(ctx) {
     expectedIdentity: STAFF_ACCOUNTS.insurer.displayName,
     authenticateFn: (p) => signInStaffUI(p, "insurer", speed, signal),
   });
-  await navigateWorkspaceSection(iGov, "insurer", "verification");
-  await pause(speed, "afterOracleDecisionMs", signal);
+  await choreography?.setStage(iGov, {
+    scenario: "Governance · E4 Model & Premiums",
+    role: "Insurer Administrator",
+    action: "Inspecting committed E4 release governance & premium schedule",
+    progress: "Phase · Read-Only Governance",
+  });
+  await navigateWorkspaceSection(iGov, "insurer", "verification", speed, signal);
+  await presentFrameResult(iGov, iGov.locator("main"), {
+    speedKey: speed,
+    pauseKind: "afterOracleDecisionMs",
+    signal,
+    choreography,
+  }).catch(() => undefined);
   await evidence.captureScreenshot(iGov, id, "governance-e4-release-readonly");
-  await navigateWorkspaceSection(iGov, "insurer", "premiums");
-  await pause(speed, "afterActionMs", signal);
+  await navigateWorkspaceSection(iGov, "insurer", "premiums", speed, signal);
+  await presentFrameResult(iGov, iGov.locator("main"), {
+    speedKey: speed,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography,
+  }).catch(() => undefined);
   await evidence.captureScreenshot(iGov, id, "premiums-operations-readonly");
 
   return {

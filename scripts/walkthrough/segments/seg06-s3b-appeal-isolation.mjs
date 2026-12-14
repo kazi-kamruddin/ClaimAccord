@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { STAFF_ACCOUNTS } from "../lib/config.mjs";
+import { presentClick, presentFrameResult, presentSelect, presentType } from "../lib/choreography.mjs";
 import { isOracleFinalized } from "../lib/ledger-reconcile.mjs";
-import { pause, typeHuman } from "../lib/pacing.mjs";
+import { pause } from "../lib/pacing.mjs";
 import {
   authorizeAndConfirmSettlementUI,
   confirmPatientPaymentUI,
@@ -21,7 +22,7 @@ export const title = "Segment 6 (S3B) — Immediate Appeal v2 + Unassigned Audit
 export const priority = "Essential";
 
 export async function run(ctx) {
-  const { plan, checkpoint, browser, terminal, evidence, speed, signal } = ctx;
+  const { plan, checkpoint, browser, terminal, evidence, speed, signal, choreography } = ctx;
   const sc3A = plan.scenarios.S3A;
   const sc3B = plan.scenarios.S3B;
   const cust = plan.customers.abdullah;
@@ -31,7 +32,7 @@ export async function run(ctx) {
     throw new Error("S3B requires S3A claimId from seg05-s3a-mismatch.");
   }
 
-  terminal.banner(`SEGMENT 6 (S3B): Immediate Appeal (v2) + Role-Based Access Denial (${claimId})`);
+  await terminal.banner(`SEGMENT 6 (S3B): Immediate Appeal (v2) + Role-Based Access Denial (${claimId})`);
 
   const cPage = await browser.getRolePage("customer_abdullah", {
     expectedWorkspace: "policyholder",
@@ -41,6 +42,12 @@ export async function run(ctx) {
         signal,
       }),
   });
+  await choreography?.setStage(cPage, {
+    scenario: "S3B · Claim Appeal (Version 2)",
+    role: `Customer (${cust.fullName})`,
+    action: "Submitting appeal & corrected BDT 12,500.00 invoice",
+    progress: "Phase · Appeal Filing",
+  });
   let cView = await loadMedicalCaseUI(cPage, "claims", claimId, speed, signal);
 
   // 1. File appeal if still version 1 REJECTED
@@ -49,13 +56,13 @@ export async function run(ctx) {
     const reasonSelect = reviewCard.getByLabel("Disputed rejection");
     const firstOpt = await reasonSelect.locator("option").nth(1).getAttribute("value");
     if (!firstOpt) throw new Error("No reject decision option available to dispute in S3B.");
-    await reasonSelect.selectOption(firstOpt);
+    await presentSelect(cPage, reasonSelect, firstOpt, { speedKey: speed, signal, choreography });
 
-    await typeHuman(
+    await presentType(
+      cPage,
       reviewCard.getByLabel("What changed?"),
       "Verified CMH invoice for BDT 12,500.00 matching Hospital intake.",
-      speed,
-      signal,
+      { speedKey: speed, signal, choreography },
     );
     await reviewCard.getByLabel("New appeal document").setInputFiles({
       name: path.basename(sc3B.pdfPath),
@@ -63,12 +70,24 @@ export async function run(ctx) {
       buffer: readFileSync(sc3B.pdfPath),
     });
 
+    await choreography?.setWait(cPage, { title: "Filing medical appeal", detail: "Creating claim version 2 on Hyperledger Fabric" });
     const req = cPage.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/review" && r.request().method() === "POST");
-    await reviewCard.getByRole("button", { name: "File medical appeal", exact: true }).click();
+    await presentClick(cPage, reviewCard.getByRole("button", { name: "File medical appeal", exact: true }), {
+      speedKey: speed,
+      signal,
+      choreography,
+    });
     const resp = await req;
+    await choreography?.clearWait(cPage);
     if (!resp.ok()) throw new Error(`File medical appeal failed: ${await resp.text()}`);
     await pause(speed, "afterActionMs", signal);
     cView = await loadMedicalCaseUI(cPage, "claims", claimId, speed, signal);
+    await presentFrameResult(cPage, cPage.locator("#medical-review"), {
+      speedKey: speed,
+      pauseKind: "afterActionMs",
+      signal,
+      choreography,
+    });
     checkpoint.recordScenario("S3B", {
       claimId,
       customerKey: "abdullah",
@@ -162,6 +181,12 @@ export async function run(ctx) {
 
   // 4. Panel review + explicit Unassigned Auditor Access Denial clip
   if (!["APPROVED", "SETTLEMENT_AUTHORIZED", "SETTLED"].includes(iView.claim.status)) {
+    await choreography?.setStage(null, {
+      scenario: "S3B · Appeal Panel + Access Control",
+      role: "Unassigned / Assigned Auditors",
+      action: "Demonstrating 403 access denial & fresh 4-of-6 appeal ballot",
+      progress: "Phase · Role Isolation & Voting",
+    });
     await runSealedAuditorPanelUI(ctx, {
       claimId,
       customerKey: "abdullah",

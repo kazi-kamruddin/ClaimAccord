@@ -4,32 +4,52 @@ import { MAX_STANDALONE_WAIT_MS } from "./config.mjs";
 export const PACE_PROFILES = Object.freeze({
   turbo: {
     typeDelayMs: 0,
+    cursorMinMs: 0,
+    cursorMaxMs: 0,
+    preClickPauseMs: 0,
+    betweenFieldsMs: 0,
+    afterScrollMs: 0,
+    newRoleDashboardMs: 80,
     beforeActionMs: 0,
     afterActionMs: 40,
     afterQuoteMs: 120,
-    afterOcrMs: 150,
-    afterOracleDecisionMs: 150,
-    afterCertificateMs: 150,
-    afterSettlementMs: 150,
-    afterRoleDenialMs: 150,
-    afterTerminalCommandMs: 150,
-    roleSwitchSettleMs: 80,
+    afterOcrMs: 120,
+    afterOracleDecisionMs: 120,
+    afterCertificateMs: 120,
+    afterSettlementMs: 120,
+    afterRoleDenialMs: 120,
+    afterProofMs: 120,
+    afterTerminalCommandMs: 120,
+    roleSwitchSettleMs: 60,
   },
   brisk: {
     typeDelayMs: 8,
+    cursorMinMs: 140,
+    cursorMaxMs: 260,
+    preClickPauseMs: 180,
+    betweenFieldsMs: 140,
+    afterScrollMs: 260,
+    newRoleDashboardMs: 900,
     beforeActionMs: 120,
-    afterActionMs: 350,
-    afterQuoteMs: 900,
-    afterOcrMs: 1200,
-    afterOracleDecisionMs: 1400,
-    afterCertificateMs: 1200,
-    afterSettlementMs: 1200,
+    afterActionMs: 600,
+    afterQuoteMs: 1400,
+    afterOcrMs: 1800,
+    afterOracleDecisionMs: 1600,
+    afterCertificateMs: 1400,
+    afterSettlementMs: 1400,
     afterRoleDenialMs: 1200,
+    afterProofMs: 1800,
     afterTerminalCommandMs: 1200,
     roleSwitchSettleMs: 350,
   },
   fast: {
     typeDelayMs: 0,
+    cursorMinMs: 0,
+    cursorMaxMs: 0,
+    preClickPauseMs: 0,
+    betweenFieldsMs: 0,
+    afterScrollMs: 40,
+    newRoleDashboardMs: 200,
     beforeActionMs: 50,
     afterActionMs: 150,
     afterQuoteMs: 400,
@@ -38,23 +58,39 @@ export const PACE_PROFILES = Object.freeze({
     afterCertificateMs: 600,
     afterSettlementMs: 600,
     afterRoleDenialMs: 500,
+    afterProofMs: 600,
     afterTerminalCommandMs: 600,
     roleSwitchSettleMs: 200,
   },
   presentation: {
-    typeDelayMs: 26,
+    typeDelayMs: 28,
+    cursorMinMs: 400,
+    cursorMaxMs: 800,
+    preClickPauseMs: 620,
+    betweenFieldsMs: 520,
+    afterScrollMs: 950,
+    newRoleDashboardMs: 3400,
     beforeActionMs: 450,
-    afterActionMs: 1200,
-    afterQuoteMs: 3600,
-    afterOcrMs: 4500,
-    afterOracleDecisionMs: 5800,
-    afterCertificateMs: 5000,
-    afterSettlementMs: 4500,
-    afterRoleDenialMs: 3800,
-    afterTerminalCommandMs: 4000,
+    afterActionMs: 2400,
+    afterQuoteMs: 6000,
+    afterOcrMs: 9000,
+    afterOracleDecisionMs: 7000,
+    afterCertificateMs: 6500,
+    afterSettlementMs: 7000,
+    afterRoleDenialMs: 4500,
+    afterProofMs: 8500,
+    afterTerminalCommandMs: 4500,
     roleSwitchSettleMs: 850,
   },
 });
+
+export function computeCursorTravelMs(distancePx, speedKey) {
+  const { cursorMinMs = 0, cursorMaxMs = 0 } = profileFor(speedKey);
+  if (cursorMaxMs <= 0) return 0;
+  const dist = Number.isFinite(distancePx) && distancePx >= 0 ? distancePx : 0;
+  const raw = Math.round(cursorMinMs + dist * 0.45);
+  return Math.max(cursorMinMs, Math.min(cursorMaxMs, raw));
+}
 
 export function resolveSpeed(basePace, deadlineIso, nowMs = Date.now()) {
   if (!["fast", "presentation"].includes(basePace)) {
@@ -106,14 +142,22 @@ export async function smoothScrollIntoView(locator, speedKey, signal) {
   throwIfAborted(signal);
   for (let attempt = 0; ; attempt++) {
     try {
-      await locator.scrollIntoViewIfNeeded();
+      if (typeof locator?.evaluate === "function") {
+        await locator.evaluate((el) => {
+          if (el && typeof el.scrollIntoView === "function") {
+            el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+          }
+        });
+      } else {
+        await locator.scrollIntoViewIfNeeded();
+      }
       break;
     } catch (error) {
-      if (attempt >= 2 || !/not attached to the DOM/i.test(error.message)) throw error;
+      if (attempt >= 2 || !/not attached to the DOM|Execution context was destroyed/i.test(error.message)) throw error;
       throwIfAborted(signal);
     }
   }
-  const settle = speedKey === "presentation" ? 320 : speedKey === "brisk" ? 120 : 40;
+  const settle = speedKey === "presentation" ? 320 : speedKey === "brisk" ? 140 : speedKey === "turbo" ? 0 : 40;
   if (settle > 0) await delay(settle, undefined, signal ? { signal } : undefined);
 }
 

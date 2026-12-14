@@ -40,6 +40,10 @@ export class CheckpointStore {
     profile,
     pace,
     mode,
+    allowHistorical = false,
+    executionScope,
+    plannedSegments,
+    choreography,
     serviceDate,
     runId,
     rehearsalTag,
@@ -47,12 +51,29 @@ export class CheckpointStore {
     memoryProfile = "standard",
     writeMemoryFloorMiB = 700,
   }) {
+    const scope = executionScope ?? (mode === "validation" ? "validation" : "full");
     return {
       schemaVersion: 1,
       runId,
       profile,
       pace,
       mode,
+      allowHistorical,
+      executionScope: scope,
+      ...(Array.isArray(plannedSegments) && plannedSegments.length > 0
+        ? { plannedSegments: [...plannedSegments] }
+        : {}),
+      ...(choreography && typeof choreography === "object"
+        ? {
+            choreography: {
+              mode: choreography.mode ?? "auto",
+              enabled: Boolean(choreography.enabled),
+              showCursor: Boolean(choreography.showCursor),
+              showOverlay: Boolean(choreography.showOverlay),
+              terminalWindow: Boolean(choreography.terminalWindow),
+            },
+          }
+        : {}),
       serviceDate,
       rehearsalTag,
       memoryProfile,

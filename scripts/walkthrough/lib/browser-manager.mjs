@@ -20,6 +20,7 @@ export class BrowserManager {
     recordVideo = false,
     foregroundSwitch = true,
     maxIdleContexts = 2,
+    choreography = null,
   }) {
     this.runDir = runDir;
     this.storageDir = path.join(runDir, "storage");
@@ -32,9 +33,11 @@ export class BrowserManager {
     this.recordVideo = recordVideo;
     this.foregroundSwitch = foregroundSwitch;
     this.maxIdleContexts = maxIdleContexts;
+    this.choreography = choreography;
     this.browser = null;
     this.contexts = new Map(); // roleKey -> { context, page, lastUsedAt, persistentCategory }
     this.panelMode = false;
+    this.lastActiveRoleKey = null;
   }
 
   async launch() {
@@ -49,8 +52,9 @@ export class BrowserManager {
         "--disable-extensions",
         "--disable-background-networking",
         "--disable-component-update",
+        "--disable-notifications",
         "--renderer-process-limit=2",
-        "--disable-features=msEdgeSidebarV2,Translate,OptimizationHints",
+        "--disable-features=msEdgeSidebarV2,Translate,OptimizationHints,DownloadBubble,DownloadBubbleV2,msEdgeDownloadsHub",
       ],
     });
     return this.browser;
@@ -114,7 +118,7 @@ export class BrowserManager {
     }
   }
 
-  async getRolePage(roleKey, { authenticateFn, expectedIdentity, expectedWorkspace } = {}) {
+  async getRolePage(roleKey, { authenticateFn, expectedIdentity, expectedWorkspace, settleKind } = {}) {
     await this.launch();
     let entry = this.contexts.get(roleKey);
     if (!entry) {
@@ -130,7 +134,9 @@ export class BrowserManager {
       });
       context.setDefaultTimeout(35_000);
       context.setDefaultNavigationTimeout(45_000);
+      await this.choreography?.installOnContext(context);
       const page = await context.newPage();
+      this.choreography?.attachPage(page);
       entry = { context, page, lastUsedAt: Date.now() };
       this.contexts.set(roleKey, entry);
       await this.evictIfNeeded(roleKey);
@@ -138,8 +144,36 @@ export class BrowserManager {
 
     entry.lastUsedAt = Date.now();
     const { page } = entry;
+    const isRoleSwitch = this.lastActiveRoleKey !== roleKey;
+    const isFirstRoleVisit = this.choreography ? this.choreography.markRoleVisited(roleKey) : false;
+    this.lastActiveRoleKey = roleKey;
+
     await page.bringToFront();
-    focusWindow("edge", { enabled: this.foregroundSwitch });
+    if (this.foregroundSwitch && process.platform === "win32") {
+      const focused = () => page.evaluate(() => document.hasFocus() && document.visibilityState === "visible");
+      if (!await focused()) {
+        // Target this tab's native window, never an unrelated Edge profile or role.
+        const marker = `BlockInsure-${process.pid}-${Date.now()}`;
+        const title = await page.evaluate(tag => {
+          const original = document.title;
+          document.title = tag;
+          return original;
+        }, marker);
+        try {
+          focusWindow("edge", { marker });
+          await page.bringToFront();
+        } finally {
+          await page.evaluate(([tag, original]) => {
+            if (document.title === tag) document.title = original;
+          }, [marker, title]);
+        }
+        await page.waitForFunction(() => document.hasFocus() && document.visibilityState === "visible",
+          undefined, { timeout: 3500 }).catch(() => {
+            throw new Error(`Cannot confirm foreground Edge window for ${roleKey}. Paused before interaction.`);
+          });
+      }
+    }
+    await this.choreography?.syncToPage(page);
 
     if (expectedWorkspace) {
       const targetUrl = `/workspace/${expectedWorkspace}`;
@@ -152,6 +186,7 @@ export class BrowserManager {
       })();
       if (!currentPath.startsWith(targetUrl)) {
         await page.goto(targetUrl);
+        await this.choreography?.syncToPage(page);
       }
       const identitySidebar = page.getByRole("complementary", { name: "Workspace" });
       await identitySidebar.waitFor({state:"visible", timeout:2000}).catch(() => {});
@@ -167,7 +202,14 @@ export class BrowserManager {
       }
     }
 
-    await pause(this.pace, "roleSwitchSettleMs");
+    await this.choreography?.syncToPage(page);
+    if (settleKind) {
+      await pause(this.pace, settleKind);
+    } else if (this.choreography?.enabled && isRoleSwitch && isFirstRoleVisit && this.pace === "presentation") {
+      await pause(this.pace, "newRoleDashboardMs");
+    } else if (isRoleSwitch) {
+      await pause(this.pace, "roleSwitchSettleMs");
+    }
     return page;
   }
 

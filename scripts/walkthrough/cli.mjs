@@ -6,6 +6,7 @@ import {
   BASE_URL,
   REPO_ROOT,
   SEGMENT_ORDER,
+  VALIDATION_SEGMENT_ORDER,
   WALKTHROUGH_RUNS_ROOT,
   checkDhakaWindow,
   formatCliUsage,
@@ -13,12 +14,13 @@ import {
 } from "./lib/config.mjs";
 import { BrowserManager } from "./lib/browser-manager.mjs";
 import { CheckpointStore } from "./lib/checkpoint.mjs";
+import { ChoreographyController } from "./lib/choreography.mjs";
 import { CryptoVault } from "./lib/crypto-vault.mjs";
 import { EvidenceCollector } from "./lib/evidence.mjs";
 import { resolveOrCreateWalkthroughPlan } from "./lib/fixtures.mjs";
 import { MemoryTelemetry } from "./lib/memory-telemetry.mjs";
 import { TerminalRunner } from "./lib/terminal.mjs";
-import { setActiveWalkthroughTelemetry } from "./lib/ui-actions.mjs";
+import { setActiveWalkthroughChoreography, setActiveWalkthroughTelemetry } from "./lib/ui-actions.mjs";
 import { MEMORY_PROFILE_ENV, resolveMemoryProfile } from "../lib/memory-profile.mjs";
 
 import * as seg01 from "./segments/seg01-health.mjs";
@@ -36,6 +38,15 @@ import * as seg12 from "./segments/seg12-supplementary.mjs";
 import * as seg13 from "./segments/seg13-dossier-tamper.mjs";
 import * as seg14 from "./segments/seg14-final-health.mjs";
 
+import * as outcomes from "./segments/defence-outcomes.mjs";
+
+const defenceSegments = [seg01, seg02, seg03, outcomes, seg13, seg14];
+const defenceOrder = Object.freeze(defenceSegments.map(s => s.id));
+
+export function isDefence(opts, checkpoint) {
+  return opts.mode === "defence" || checkpoint?.state?.executionScope === "defence";
+}
+
 export const SEGMENTS = [
   seg01, seg02, seg03, seg04, seg05, seg06, seg07,
   seg08, seg09, seg10, seg11, seg12, seg13, seg14,
@@ -44,6 +55,101 @@ export const SEGMENTS = [
 function makeRunId(profile, now = new Date()) {
   const stamp = now.toISOString().replace(/[:.]/g, "-").slice(0, 19);
   return `${profile}-${stamp}`;
+}
+
+const PAYMENT_CAPABLE_SEGMENTS = new Set([
+  "seg03-s1-auto-payout",
+  "seg04-s2-timeout-reject",
+  "seg06-s3b-appeal-isolation",
+  "seg09-s6-duplicate",
+  "seg10-s7-fault-tolerance",
+  "seg12-supplementary",
+]);
+
+export function isValidationScope(opts, checkpoint) {
+  return Boolean(
+    opts?.mode === "validation" ||
+      checkpoint?.state?.executionScope === "validation" ||
+      checkpoint?.state?.mode === "validation",
+  );
+}
+
+export function resolveScopeSegmentOrder(opts, checkpoint) {
+  if (isDefence(opts, checkpoint)) return defenceOrder;
+  if (isValidationScope(opts, checkpoint)) {
+    const saved = checkpoint?.state?.plannedSegments;
+    if (Array.isArray(saved) && saved.length > 0) {
+      return saved;
+    }
+    return VALIDATION_SEGMENT_ORDER;
+  }
+  return SEGMENT_ORDER;
+}
+
+export function assertDhakaWindowAllowed({ clock, opts, checkpoint = null, selectedSegments = [], serviceDate = "" } = {}) {
+  if (clock?.inWindow) {
+    return { allowed: true };
+  }
+  if (!opts?.allowAfterHours) {
+    throw new Error(
+      `Dhaka Time-of-Day Guard blocked run: ${clock?.reason ?? "Outside 06:00-23:55 Asia/Dhaka"}\n` +
+        `Wait until 06:00 Asia/Dhaka (or pass --allow-after-hours only for non-payment checks).`,
+    );
+  }
+  const hasDateMismatch = Boolean(
+    clock && (clock.dhakaDate !== clock.utcDate || (serviceDate && serviceDate !== clock.utcDate)),
+  );
+  const includesPaymentSegment = (selectedSegments ?? []).some((seg) => PAYMENT_CAPABLE_SEGMENTS.has(seg.id));
+  if (hasDateMismatch && (isValidationScope(opts, checkpoint) || includesPaymentSegment)) {
+    const targetDate = serviceDate || clock.dhakaDate;
+    throw new Error(
+      `--allow-after-hours cannot permit validation or Bank S-D payment-capable runs while UTC date (${clock.utcDate}) ` +
+        `differs from Asia/Dhaka/service date (${targetDate}) at ${clock.dhakaTimeHHMM} Asia/Dhaka.\n` +
+        `Wait until 06:00 Asia/Dhaka (23:55 cutoff) so Bank S-D attestations align cleanly.`,
+    );
+  }
+  return { allowed: true, nonPaymentAfterHours: true };
+}
+
+export function formatResumeCommand({
+  profile,
+  pace,
+  memoryProfileId = "standard",
+  runId,
+  choreography = null,
+  restartAfterOnboarding = true,
+  noForegroundSwitch = false,
+  allowHistorical = false,
+  recordVideo = false,
+} = {}) {
+  const parts = [
+    "npm --prefix apps/web run demo:walkthrough --",
+    `--profile=${profile}`,
+    `--pace=${pace}`,
+  ];
+  if (memoryProfileId && memoryProfileId !== "standard") {
+    parts.push(`--memory-profile=${memoryProfileId}`);
+  }
+  if (choreography) {
+    if (!choreography.enabled) {
+      if (pace === "presentation" || choreography.mode === "off") {
+        parts.push("--no-choreography");
+      }
+    } else {
+      if (choreography.mode === "on" && pace !== "presentation") {
+        parts.push("--choreography=on");
+      }
+      if (!choreography.showOverlay) parts.push("--no-overlay");
+      if (!choreography.showCursor) parts.push("--no-cursor");
+      if (!choreography.terminalWindow && !noForegroundSwitch) parts.push("--no-terminal-window");
+    }
+  }
+  if (noForegroundSwitch) parts.push("--no-foreground-switch");
+  if (restartAfterOnboarding === false) parts.push("--restart-after-onboarding=false");
+  if (allowHistorical) parts.push("--allow-historical");
+  if (recordVideo) parts.push("--record-video");
+  parts.push("--mode=resume", `--run-id=${runId}`);
+  return parts.join(" ");
 }
 
 // The appeal clock runs while later independent segments are on screen.
@@ -55,15 +161,39 @@ export function revisitDeferredRelease(queue, index, result) {
 }
 
 export function selectSegmentsToRun(opts, checkpoint) {
+  if (isDefence(opts, checkpoint)) {
+    if (opts.scenario || opts.mode === "scenario") throw new Error("Resume defence without a scenario override.");
+    return defenceSegments.filter(s => checkpoint?.state?.segments?.[s.id]?.status !== "completed");
+  }
   if (opts.mode === "scenario") {
+    if (checkpoint && isValidationScope(opts, checkpoint)) {
+      const scopeOrder = resolveScopeSegmentOrder(opts, checkpoint);
+      if (!scopeOrder.includes(opts.scenario)) {
+        throw new Error(
+          `Cannot expand validation checkpoint "${checkpoint.state?.runId ?? ""}" with non-validation scenario "${opts.scenario}". ` +
+            `Allowed validation segments: ${scopeOrder.join(", ")}.`,
+        );
+      }
+    }
     return SEGMENTS.filter((s) => s.id === opts.scenario);
   }
+  if (opts.mode === "validation") {
+    return SEGMENTS.filter((s) => VALIDATION_SEGMENT_ORDER.includes(s.id));
+  }
   if (opts.mode === "resume") {
+    const scopeOrder = resolveScopeSegmentOrder(opts, checkpoint);
+    const scopedSegments = SEGMENTS.filter((s) => scopeOrder.includes(s.id));
     if (opts.scenario) {
-      const idx = SEGMENT_ORDER.indexOf(opts.scenario);
-      return SEGMENTS.slice(idx);
+      const idx = scopedSegments.findIndex((s) => s.id === opts.scenario);
+      if (idx === -1) {
+        throw new Error(
+          `Cannot expand validation checkpoint "${checkpoint?.state?.runId ?? ""}" with non-validation scenario "${opts.scenario}". ` +
+            `Allowed validation segments: ${scopeOrder.join(", ")}.`,
+        );
+      }
+      return scopedSegments.slice(idx);
     }
-    return SEGMENTS.filter((s) => checkpoint.state.segments[s.id]?.status !== "completed");
+    return scopedSegments.filter((s) => checkpoint?.state?.segments?.[s.id]?.status !== "completed");
   }
   return SEGMENTS;
 }
@@ -104,21 +234,32 @@ export async function runWalkthroughCli(argv) {
 
   const clock = checkDhakaWindow(new Date());
   if (!clock.inWindow && !opts.allowAfterHours) {
-    throw new Error(
-      `Dhaka Time-of-Day Guard blocked run: ${clock.reason}\n` +
-        `Wait until 06:00 Asia/Dhaka (or pass --allow-after-hours only for non-payment checks).`,
-    );
+    assertDhakaWindowAllowed({ clock, opts, serviceDate: opts.serviceDate });
   }
 
   const runId = opts.runId || makeRunId(opts.profile);
   const runDir = path.join(WALKTHROUGH_RUNS_ROOT, opts.profile, runId);
+  const stateFilePath = path.join(runDir, "state.json");
+  if (opts.mode === "defence" && existsSync(stateFilePath)) throw new Error("Use --mode=resume for an existing defence run.");
+  const shouldLoadExisting = opts.mode === "resume" || (opts.mode === "scenario" && opts.runId && existsSync(stateFilePath));
+
+  if (!shouldLoadExisting) {
+    assertDhakaWindowAllowed({
+      clock,
+      opts,
+      checkpoint: null,
+      selectedSegments: selectSegmentsToRun(opts, null),
+      serviceDate: opts.serviceDate,
+    });
+  }
+
   mkdirSync(runDir, { recursive: true });
 
-  const stateFilePath = path.join(runDir, "state.json");
-  const shouldLoadExisting = opts.mode === "resume" || (opts.mode === "scenario" && opts.runId && existsSync(stateFilePath));
   let checkpoint;
   let plan;
   let activeMemoryProfile = opts.memoryProfile;
+  let activePace = opts.pace;
+  let activeChoreography = opts.choreography;
   if (shouldLoadExisting) {
     checkpoint = new CheckpointStore(runDir, null);
     if (checkpoint.state.profile !== opts.profile) {
@@ -134,6 +275,36 @@ export async function runWalkthroughCli(argv) {
       );
     }
     activeMemoryProfile = resolvedCkptProfile;
+    if (!opts.paceExplicit && checkpoint.state.pace) {
+      activePace = checkpoint.state.pace;
+    }
+    if (!opts.choreographyExplicit && checkpoint.state.choreography) {
+      const savedChoreo = checkpoint.state.choreography;
+      const enabled =
+        savedChoreo.mode === "on"
+          ? true
+          : savedChoreo.mode === "off"
+            ? false
+            : typeof savedChoreo.enabled === "boolean"
+              ? savedChoreo.enabled
+              : activePace === "presentation";
+      activeChoreography = {
+        mode: savedChoreo.mode ?? "auto",
+        enabled,
+        showCursor: enabled && savedChoreo.showCursor !== false,
+        showOverlay: enabled && savedChoreo.showOverlay !== false,
+        terminalWindow: enabled && savedChoreo.terminalWindow !== false && !opts.noForegroundSwitch,
+      };
+    } else if (!opts.choreographyExplicit && opts.paceExplicit) {
+      const enabled = activePace === "presentation";
+      activeChoreography = {
+        mode: "auto",
+        enabled,
+        showCursor: enabled,
+        showOverlay: enabled,
+        terminalWindow: enabled && !opts.noForegroundSwitch,
+      };
+    }
     plan = resolveOrCreateWalkthroughPlan({
       runDir,
       profile: opts.profile,
@@ -151,8 +322,12 @@ export async function runWalkthroughCli(argv) {
     });
     const init = CheckpointStore.createInitial({
       profile: opts.profile,
-      pace: opts.pace,
+      pace: activePace,
       mode: opts.mode,
+      allowHistorical: opts.allowHistorical,
+      executionScope: opts.mode === "defence" ? "defence" : opts.mode === "validation" ? "validation" : "full",
+      plannedSegments: resolveScopeSegmentOrder(opts, null),
+      choreography: activeChoreography,
       serviceDate: plan.serviceDate,
       runId,
       rehearsalTag: plan.tag,
@@ -163,8 +338,29 @@ export async function runWalkthroughCli(argv) {
     checkpoint = new CheckpointStore(runDir, init);
   }
 
+  if (opts.allowHistorical && !checkpoint.state.allowHistorical) {
+    throw new Error("Cannot switch a strict presentation checkpoint to historical mode.");
+  }
+  plan.defence = isDefence(opts, checkpoint);
+  plan.allowHistorical = plan.profile === "presentation" && checkpoint.state.allowHistorical === true;
+  if (plan.allowHistorical && plan.serviceDate !== clock.dhakaDate) {
+    throw new Error("Mixed presentation requires today's Dhaka service date.");
+  }
+  const selected = [...selectSegmentsToRun(opts, checkpoint)];
+  if (plan.allowHistorical && !selected.some(s => s.id === seg01.id) &&
+      !checkpoint.state.historicalPreflight) {
+    throw new Error("Complete historical proof preflight in seg01-health before continuing.");
+  }
+  assertDhakaWindowAllowed({
+    clock,
+    opts,
+    checkpoint,
+    selectedSegments: selected,
+    serviceDate: plan.serviceDate,
+  });
+
   if (plan.profile === "presentation") {
-    verifyPresentationPdfsExist(plan);
+    verifyPresentationPdfsExist(plan.defence ? { ...plan, scenarios: { S1: plan.scenarios.S1 } } : plan);
   } else if (!existsSync(plan.receiptsDir)) {
     generateRehearsalPdfsSync(plan);
   }
@@ -173,10 +369,18 @@ export async function runWalkthroughCli(argv) {
   process.env[MEMORY_PROFILE_ENV] = activeMemoryProfile.id;
 
   const vault = new CryptoVault(runDir);
+  const choreography = new ChoreographyController({
+    enabled: activeChoreography?.enabled ?? activePace === "presentation",
+    showCursor: activeChoreography?.showCursor ?? activePace === "presentation",
+    showOverlay: activeChoreography?.showOverlay ?? activePace === "presentation",
+    basePace: activePace,
+  });
+  setActiveWalkthroughChoreography(choreography);
   const terminal = new TerminalRunner({
     runDir,
     checkpoint,
     foregroundSwitch: !opts.noForegroundSwitch,
+    presentationTerminal: activeChoreography?.terminalWindow ?? false,
   });
   const telemetry = new MemoryTelemetry({
     runDir,
@@ -187,9 +391,10 @@ export async function runWalkthroughCli(argv) {
   const evidence = new EvidenceCollector({ runDir, checkpoint });
   const browser = new BrowserManager({
     runDir,
-    pace: opts.pace,
+    pace: activePace,
     recordVideo: opts.recordVideo,
     foregroundSwitch: !opts.noForegroundSwitch,
+    choreography,
   });
   const abortController = new AbortController();
 
@@ -198,12 +403,13 @@ export async function runWalkthroughCli(argv) {
     plan,
     checkpoint,
     vault,
+    choreography,
     terminal,
     telemetry,
     memoryProfile: activeMemoryProfile,
     evidence,
     browser,
-    speed: opts.pace,
+    speed: activePace,
     baseUrl: BASE_URL,
     signal: abortController.signal,
   };
@@ -217,10 +423,11 @@ export async function runWalkthroughCli(argv) {
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
 
-  const selected = [...selectSegmentsToRun(opts, checkpoint)];
-  terminal.banner(
-    `Block-Insure Automated Walkthrough (${plan.profile.toUpperCase()} | pace=${opts.pace} | memory=${activeMemoryProfile.id}:${activeMemoryProfile.writeMemoryFloorMiB}MiB)`,
-    `Run ID: ${runId} | Service Date: ${plan.serviceDate} | Segments: ${selected.length}/${SEGMENTS.length}`,
+  const scopeLabel = plan.defence ? "defence" : isValidationScope(opts, checkpoint) ? "validation" : "full";
+  const scopeTotal = resolveScopeSegmentOrder(opts, checkpoint).length;
+  await terminal.banner(
+    `Block-Insure Automated Walkthrough (${plan.profile.toUpperCase()} | mode=${opts.mode} | scope=${scopeLabel} | pace=${activePace} | memory=${activeMemoryProfile.id}:${activeMemoryProfile.writeMemoryFloorMiB}MiB)`,
+    `Run ID: ${runId} | Service Date: ${plan.serviceDate} | Segments: ${selected.length}/${scopeTotal}`,
   );
 
   let exitCode = 0;
@@ -258,6 +465,7 @@ export async function runWalkthroughCli(argv) {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
     setActiveWalkthroughTelemetry(null);
+    setActiveWalkthroughChoreography(null);
     if (prevMemoryEnv === undefined) delete process.env[MEMORY_PROFILE_ENV];
     else process.env[MEMORY_PROFILE_ENV] = prevMemoryEnv;
     try {
@@ -274,6 +482,7 @@ export async function runWalkthroughCli(argv) {
       });
     }
     await browser.close().catch(() => undefined);
+    await terminal.closePresenter().catch(() => undefined);
     const telemetrySnapshot = telemetry.stop();
     const telemetryPath = telemetry.writeReport(runDir);
     checkpoint.mutate((s) => {
@@ -286,8 +495,18 @@ export async function runWalkthroughCli(argv) {
     const reports = evidence.writeReports();
     console.log(`\nWalkthrough report written to:\n  - ${reports.indexPath}\n  - ${reports.summaryPath}${telemetryPath ? `\n  - ${telemetryPath}` : ""}`);
     if (exitCode !== 0) {
-      const memFlag = activeMemoryProfile.id !== "standard" ? ` --memory-profile=${activeMemoryProfile.id}` : "";
-      console.log(`Resume command:\n  npm --prefix apps/web run demo:walkthrough -- --profile=${plan.profile} --pace=${opts.pace}${memFlag} --mode=resume --run-id=${runId}`);
+      const resumeCmd = formatResumeCommand({
+        profile: plan.profile,
+        pace: activePace,
+        memoryProfileId: activeMemoryProfile.id,
+        runId,
+        choreography: activeChoreography,
+        restartAfterOnboarding: checkpoint.state.restartAfterOnboarding ?? opts.restartAfterOnboarding,
+        noForegroundSwitch: opts.noForegroundSwitch,
+        allowHistorical: plan.allowHistorical,
+        recordVideo: opts.recordVideo,
+      });
+      console.log(`Resume command:\n  ${resumeCmd}`);
     }
   }
   return exitCode;

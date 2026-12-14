@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { waitingPeriodRefusal } from "../segments/seg12-supplementary.mjs";
-import { assertStatusMatchesMemoryProfile } from "../segments/seg01-health.mjs";
+import { verifyPresentationRoutes, assertStatusMatchesMemoryProfile } from "../segments/seg01-health.mjs";
 import { waitForPostStage0Healthy } from "../segments/seg02-onboarding.mjs";
+import { isValidationOnboarding } from "../segments/seg02-onboarding.mjs";
 import { EvidenceCollector } from "../lib/evidence.mjs";
 import { MemoryTelemetry } from "../lib/memory-telemetry.mjs";
 import {
@@ -27,9 +28,23 @@ import {
   REPO_ROOT,
   SEGMENT_ORDER,
   STAFF_ACCOUNTS,
+  VALIDATION_SEGMENT_ORDER,
   checkDhakaWindow,
   parseCliArgs,
 } from "../lib/config.mjs";
+import {
+  ChoreographyController,
+  chooseOverlayCorner,
+  formatElapsedMMSS,
+  formatOracleWaitDetail,
+  frameElement,
+  presentClick,
+  presentFrameResult,
+  presentType,
+  sanitizeOverlayText,
+} from "../lib/choreography.mjs";
+import { PACE_PROFILES, computeCursorTravelMs, resolveSpeed, waitUntilDeadline } from "../lib/pacing.mjs";
+import { sanitizeTerminalText } from "../lib/terminal-presenter.mjs";
 import { CheckpointStore, redactSensitive } from "../lib/checkpoint.mjs";
 import {
   CryptoVault,
@@ -60,7 +75,6 @@ import {
   sha256Hex,
   verifyPayableStatementAmount,
 } from "../lib/ledger-reconcile.mjs";
-import { resolveSpeed, waitUntilDeadline } from "../lib/pacing.mjs";
 import {
   TerminalRunner,
   createTamperedDossier,
@@ -76,7 +90,14 @@ import {
   runCommonStageAUI,
   uploadEncryptedEvidenceUI,
 } from "../lib/ui-actions.mjs";
-import { selectSegmentsToRun, revisitDeferredRelease } from "../cli.mjs";
+import {
+  assertDhakaWindowAllowed,
+  formatResumeCommand,
+  isValidationScope,
+  resolveScopeSegmentOrder,
+  revisitDeferredRelease,
+  selectSegmentsToRun,
+} from "../cli.mjs";
 
 test("A deferred reservation is revisited once before final health, never on a single-scenario run", () => {
   const queue = SEGMENT_ORDER.slice(-4).map(id => ({id}));
@@ -1204,7 +1225,14 @@ test("Issue 1: Poisha normalization & prepareAndSubmitClaimUI verify grouped Pay
                 };
               }
               if (o?.name === "Prepare claim and calculate reimbursement") {
-                return { visible: true, onClick: async () => {} };
+                return {
+                  visible: true,
+                  onClick: async () => {
+                    p._emitResponse("http://127.0.0.1:3219/api/workflows", "POST", 200, {
+                      result: { id: "prep-1", preparedAt: new Date().toISOString() },
+                    });
+                  },
+                };
               }
               return { visible: true };
             },
@@ -1468,6 +1496,16 @@ test("Issue 2: runCommonStageAUI reconciles server commits with lost checkpoint,
                         episodes: ledgerEpisodes,
                         policies: [{ id: policyId }],
                         claims: ledgerClaims,
+                      });
+                    },
+                  };
+                }
+                if (o?.name === "Prepare claim and calculate reimbursement") {
+                  return {
+                    visible: true,
+                    onClick: async () => {
+                      p._emitResponse("http://127.0.0.1:3219/api/workflows", "POST", 200, {
+                        result: { id: "prep-stagea-1", preparedAt: new Date().toISOString() },
                       });
                     },
                   };
@@ -2376,4 +2414,418 @@ test("MemoryTelemetry records samples, thresholds, waits, refusals, JSON report,
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("parseCliArgs supports validation mode, defaults presentation pace, and handles choreography flags", () => {
+  const valOpts = parseCliArgs(["--mode=validation"]);
+  assert.equal(valOpts.mode, "validation");
+  assert.equal(valOpts.profile, "rehearsal");
+  assert.equal(valOpts.pace, "presentation");
+  assert.equal(valOpts.choreography.enabled, true);
+  assert.equal(valOpts.choreography.showCursor, true);
+  assert.equal(valOpts.choreography.showOverlay, true);
+  assert.equal(valOpts.choreography.terminalWindow, true);
+
+  assert.throws(
+    () => parseCliArgs(["--mode=validation", "--profile=presentation"]),
+    /synthetic rehearsal identities/i,
+  );
+
+  const offOpts = parseCliArgs(["--profile=presentation", "--no-choreography"]);
+  assert.equal(offOpts.choreography.enabled, false);
+  assert.equal(offOpts.choreography.showCursor, false);
+  assert.equal(offOpts.choreography.showOverlay, false);
+  assert.equal(offOpts.choreography.terminalWindow, false);
+
+  const partialOpts = parseCliArgs(["--profile=presentation", "--no-overlay", "--no-terminal-window"]);
+  assert.equal(partialOpts.choreography.enabled, true);
+  assert.equal(partialOpts.choreography.showCursor, true);
+  assert.equal(partialOpts.choreography.showOverlay, false);
+  assert.equal(partialOpts.choreography.terminalWindow, false);
+
+  const selectedVal = selectSegmentsToRun(valOpts, null).map((s) => s.id);
+  assert.deepEqual(selectedVal, VALIDATION_SEGMENT_ORDER);
+});
+
+test("Semantic pacing, cursor travel clamping, and deadline turbo collapse obey presentation bounds", () => {
+  const pres = PACE_PROFILES.presentation;
+  assert.ok(pres.cursorMinMs >= 400 && pres.cursorMaxMs <= 800);
+  assert.ok(pres.preClickPauseMs >= 500 && pres.preClickPauseMs <= 800);
+  assert.ok(pres.betweenFieldsMs >= 400 && pres.betweenFieldsMs <= 700);
+  assert.ok(pres.afterScrollMs >= 800 && pres.afterScrollMs <= 1200);
+  assert.ok(pres.afterOcrMs >= 8000 && pres.afterOcrMs <= 10000);
+  assert.ok(pres.afterOracleDecisionMs >= 6000 && pres.afterOracleDecisionMs <= 8000);
+  assert.ok(pres.afterProofMs >= 7000 && pres.afterProofMs <= 10000);
+
+  assert.equal(computeCursorTravelMs(0, "presentation"), 400);
+  assert.equal(computeCursorTravelMs(4000, "presentation"), 800);
+  assert.equal(computeCursorTravelMs(600, "turbo"), 0);
+  assert.equal(PACE_PROFILES.turbo.preClickPauseMs, 0);
+  assert.equal(PACE_PROFILES.turbo.afterScrollMs, 0);
+
+  const choreo = new ChoreographyController({ enabled: true, showCursor: true, showOverlay: true, basePace: "presentation" });
+  assert.equal(choreo.resolveInteractionSpeed("presentation", { workflowKey: "stageA" }), "presentation");
+  choreo.markWorkflowSeen("stageA");
+  assert.equal(choreo.resolveInteractionSpeed("presentation", { workflowKey: "stageA" }), "brisk");
+  const tightIso = new Date(Date.now() + 30_000).toISOString();
+  assert.equal(choreo.resolveInteractionSpeed("presentation", { workflowKey: "stageA", deadlineIso: tightIso }), "turbo");
+  assert.equal(choreo.markRoleVisited("insurer"), true);
+  assert.equal(choreo.markRoleVisited("insurer"), false);
+});
+
+test("Overlay collision avoidance, privacy redaction, and genuine Oracle wait formatting behave safely", () => {
+  const clean = sanitizeOverlayText("Uploading for user@example.com with passphrase=topsecret hash 0x0123456789abcdef0123456789abcdef");
+  assert.ok(!clean.includes("user@example.com"));
+  assert.ok(!clean.includes("topsecret"));
+  assert.match(clean, /\[protected-email\]/);
+
+  const bottomRightFree = chooseOverlayCorner({ x: 80, y: 140, width: 320, height: 220 }, { width: 1440, height: 860 });
+  assert.deepEqual(bottomRightFree, { corner: "bottom-right", dimmed: false });
+
+  const collidesBottomRight = chooseOverlayCorner({ x: 1020, y: 680, width: 340, height: 150 }, { width: 1440, height: 860 });
+  assert.equal(collidesBottomRight.corner, "bottom-left");
+  assert.equal(collidesBottomRight.dimmed, false);
+
+  const coversAll = chooseOverlayCorner({ x: 0, y: 0, width: 1440, height: 860 }, { width: 1440, height: 860 });
+  assert.equal(coversAll.dimmed, true);
+
+  assert.equal(formatElapsedMMSS(14_900), "00:14");
+  assert.equal(
+    formatOracleWaitDetail({ evidenceRound: 1, status: "PENDING", commitCount: 2, totalOracles: 3, revealCount: 1, requiredQuorum: 2 }),
+    "Round 1 · Status: PENDING · Commits 2/3 · Reveals 1/2",
+  );
+  assert.equal(formatOracleWaitDetail(null), "Awaiting independent Oracle responses");
+
+  const termSafe = sanitizeTerminalText("Email user@example.com otp=123456 recoverySecret=abc");
+  assert.ok(!termSafe.includes("user@example.com"));
+  assert.ok(!termSafe.includes("123456"));
+  assert.ok(!termSafe.includes("=abc"));
+});
+
+test("Mocked choreography helpers frame elements, animate cursor/ripple, skip redundant scroll, and abort cleanly", async () => {
+  const calls = [];
+  let scrolled = 0;
+  let currentY = 220; // Already comfortably inside [94, 816]
+
+  const fakePage = {
+    viewportSize: () => ({ width: 1440, height: 860 }),
+    evaluate: async (fn, arg) => {
+      calls.push({ arg });
+    },
+    on: () => {},
+  };
+  const fakeLocator = {
+    boundingBox: async () => ({ x: 400, y: currentY, width: 240, height: 44 }),
+    evaluate: async () => {
+      scrolled++;
+    },
+    scrollIntoViewIfNeeded: async () => {
+      scrolled++;
+    },
+    waitFor: async () => {},
+    click: async () => {
+      calls.push({ clicked: true });
+    },
+    fill: async () => {},
+    pressSequentially: async (val) => {
+      calls.push({ typed: val });
+    },
+  };
+
+  const choreo = new ChoreographyController({ enabled: true, showCursor: true, showOverlay: true, basePace: "brisk" });
+  // Already visible -> should skip redundant scroll
+  await frameElement(fakePage, fakeLocator, { speedKey: "brisk", choreography: choreo });
+  assert.equal(scrolled, 0);
+
+  // Off-screen -> must scroll cleanly
+  currentY = 820;
+  await frameElement(fakePage, fakeLocator, { speedKey: "brisk", choreography: choreo });
+  assert.equal(scrolled, 1);
+
+  currentY = 220;
+  await presentClick(fakePage, fakeLocator, { speedKey: "turbo", choreography: choreo });
+  assert.ok(calls.some((c) => c.clicked === true));
+
+  await presentType(fakePage, fakeLocator, "DIAG-01", { speedKey: "brisk", choreography: choreo });
+  assert.ok(calls.some((c) => c.typed === "DIAG-01"));
+
+  await presentFrameResult(fakePage, fakeLocator, { speedKey: "turbo", pauseKind: "afterActionMs", choreography: choreo });
+
+  const ac = new AbortController();
+  ac.abort();
+  await assert.rejects(
+    presentClick(fakePage, fakeLocator, { speedKey: "brisk", choreography: choreo, signal: ac.signal }),
+    { name: "AbortError" },
+  );
+});
+
+test("TerminalRunner feeds mocked presentation terminal without spawning external console", async () => {
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "bi-wt-term-"));
+  const events = [];
+  const mockPresenter = {
+    writeBanner: async (title, subtitle) => events.push({ kind: "banner", title, subtitle }),
+    writeCommand: async (text) => events.push({ kind: "command", text }),
+    writeChunk: (stream, text) => events.push({ kind: stream, text }),
+    writeResult: (code, durationMs) => events.push({ kind: "result", code, durationMs }),
+    close: async () => events.push({ kind: "close" }),
+  };
+  try {
+    const term = new TerminalRunner({ runDir: tmpDir, presenter: mockPresenter, foregroundSwitch: false });
+    await term.banner("Verify step", "Read-only check", { showTerminal: true });
+    const res = await term.runCommand("node", ["-e", "console.log('ok-42')"], {
+      label: "Echo ok-42",
+      logName: "echo-ok",
+    });
+    assert.equal(res.code, 0);
+    assert.match(res.stdout, /ok-42/);
+    await term.closePresenter();
+    assert.ok(events.some((e) => e.kind === "banner" && e.title === "Verify step"));
+    assert.ok(events.some((e) => e.kind === "command" && e.text.includes("ok-42")));
+    assert.ok(events.some((e) => e.kind === "stdout" && e.text.includes("ok-42")));
+    assert.ok(events.some((e) => e.kind === "result" && e.code === 0));
+    assert.ok(events.some((e) => e.kind === "close"));
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Validation checkpoint persists scope, resumes only unfinished validation segments, enforces single-customer onboarding, and blocks scenario expansion", () => {
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), "bi-wt-val-resume-"));
+  try {
+    const valOpts = parseCliArgs(["--mode=validation", "--memory-profile=low-memory", "--no-overlay"]);
+    const initial = CheckpointStore.createInitial({
+      profile: valOpts.profile,
+      pace: valOpts.pace,
+      mode: valOpts.mode,
+      executionScope: "validation",
+      plannedSegments: VALIDATION_SEGMENT_ORDER,
+      choreography: valOpts.choreography,
+      serviceDate: "2026-12-13",
+      runId: "val-run-01",
+      rehearsalTag: "rval01",
+      memoryProfile: "low-memory",
+      writeMemoryFloorMiB: 600,
+      restartAfterOnboarding: true,
+    });
+    const ckpt = new CheckpointStore(tmpDir, initial);
+    assert.equal(ckpt.state.executionScope, "validation");
+    assert.deepEqual(ckpt.state.plannedSegments, [...VALIDATION_SEGMENT_ORDER]);
+    assert.equal(ckpt.state.pace, "presentation");
+    assert.equal(ckpt.state.choreography.showOverlay, false);
+
+    // Interruption during seg02-onboarding (seg01 completed, seg02 failed)
+    ckpt.markSegmentComplete("seg01-health", { summary: "ok" });
+    ckpt.markSegmentFailed("seg02-onboarding", new Error("interrupted onboarding"));
+    const resumedAtOnboarding = parseCliArgs(["--mode=resume", "--run-id=val-run-01"]);
+    assert.equal(isValidationScope(resumedAtOnboarding, ckpt), true);
+    assert.equal(isValidationOnboarding(resumedAtOnboarding, ckpt), true);
+    assert.deepEqual(resolveScopeSegmentOrder(resumedAtOnboarding, ckpt), [...VALIDATION_SEGMENT_ORDER]);
+    assert.deepEqual(
+      selectSegmentsToRun(resumedAtOnboarding, ckpt).map((s) => s.id),
+      ["seg02-onboarding", "seg03-s1-auto-payout", "seg13-dossier-tamper"],
+    );
+
+    // Interruption during seg03-s1-auto-payout (seg01 & seg02 completed, seg03 failed)
+    ckpt.markSegmentComplete("seg02-onboarding", { summary: "1 customer" });
+    ckpt.markSegmentFailed("seg03-s1-auto-payout", new Error("interrupted S1"));
+    assert.deepEqual(
+      selectSegmentsToRun(resumedAtOnboarding, ckpt).map((s) => s.id),
+      ["seg03-s1-auto-payout", "seg13-dossier-tamper"],
+    );
+
+    // Explicit scenario override within validation scope stays restricted to remaining validation segments
+    const overrideValid = parseCliArgs(["--mode=resume", "--run-id=val-run-01", "--scenario=seg03-s1-auto-payout"]);
+    assert.deepEqual(
+      selectSegmentsToRun(overrideValid, ckpt).map((s) => s.id),
+      ["seg03-s1-auto-payout", "seg13-dossier-tamper"],
+    );
+
+    // Explicit scenario override targeting non-validation segment must throw on both resume & scenario modes
+    const overrideNonValResume = parseCliArgs(["--mode=resume", "--run-id=val-run-01", "--scenario=seg04-s2-timeout-reject"]);
+    assert.throws(() => selectSegmentsToRun(overrideNonValResume, ckpt), /Cannot expand validation checkpoint/);
+
+    const overrideNonValScenario = parseCliArgs(["--mode=scenario", "--run-id=val-run-01", "--scenario=seg12-supplementary"]);
+    assert.throws(() => selectSegmentsToRun(overrideNonValScenario, ckpt), /Cannot expand validation checkpoint/);
+
+    // Backward compatibility: legacy full checkpoint without executionScope/plannedSegments/choreography
+    const legacyDir = mkdtempSync(path.join(os.tmpdir(), "bi-wt-legacy-full-"));
+    try {
+      const legacyState = CheckpointStore.createInitial({
+        profile: "presentation",
+        pace: "presentation",
+        mode: "full",
+        serviceDate: "2026-12-13",
+        runId: "pres-legacy",
+        rehearsalTag: "pleg",
+        restartAfterOnboarding: true,
+      });
+      delete legacyState.executionScope;
+      delete legacyState.plannedSegments;
+      delete legacyState.choreography;
+      const legacyCkpt = new CheckpointStore(legacyDir, legacyState);
+      legacyCkpt.markSegmentComplete("seg01-health", { summary: "ok" });
+      legacyCkpt.markSegmentComplete("seg02-onboarding", { summary: "ok" });
+      const resumeLegacy = parseCliArgs(["--profile=presentation", "--mode=resume", "--run-id=pres-legacy"]);
+      assert.equal(isValidationScope(resumeLegacy, legacyCkpt), false);
+      assert.equal(isValidationOnboarding(resumeLegacy, legacyCkpt), false);
+      assert.deepEqual(
+        selectSegmentsToRun(resumeLegacy, legacyCkpt).map((s) => s.id),
+        SEGMENT_ORDER.slice(2),
+      );
+    } finally {
+      rmSync(legacyDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("formatResumeCommand preserves pace, memory profile, and presentation choreography options", () => {
+  const cmd1 = formatResumeCommand({
+    profile: "rehearsal",
+    pace: "presentation",
+    memoryProfileId: "low-memory",
+    runId: "val-01",
+    choreography: {
+      mode: "auto",
+      enabled: true,
+      showCursor: true,
+      showOverlay: false,
+      terminalWindow: false,
+    },
+    restartAfterOnboarding: false,
+    noForegroundSwitch: false,
+    recordVideo: false,
+  });
+  assert.equal(
+    cmd1,
+    "npm --prefix apps/web run demo:walkthrough -- --profile=rehearsal --pace=presentation --memory-profile=low-memory --no-overlay --no-terminal-window --restart-after-onboarding=false --mode=resume --run-id=val-01",
+  );
+
+  const cmd2 = formatResumeCommand({
+    profile: "presentation",
+    pace: "presentation",
+    memoryProfileId: "standard",
+    runId: "pres-01",
+    choreography: { mode: "off", enabled: false, showCursor: false, showOverlay: false, terminalWindow: false },
+  });
+  assert.equal(
+    cmd2,
+    "npm --prefix apps/web run demo:walkthrough -- --profile=presentation --pace=presentation --no-choreography --mode=resume --run-id=pres-01",
+  );
+});
+
+test("assertDhakaWindowAllowed rejects after-hours validation and Bank S-D payment runs across UTC/Dhaka date boundary", () => {
+  const afterHoursClock = checkDhakaWindow(new Date("2026-12-12T18:35:00Z")); // 00:35 Asia/Dhaka on 2026-12-13 vs UTC 2026-12-12
+  assert.equal(afterHoursClock.inWindow, false);
+  assert.equal(afterHoursClock.dhakaDate, "2026-12-13");
+  assert.equal(afterHoursClock.utcDate, "2026-12-12");
+
+  const valAfterHours = parseCliArgs(["--mode=validation", "--allow-after-hours"]);
+  assert.throws(
+    () =>
+      assertDhakaWindowAllowed({
+        clock: afterHoursClock,
+        opts: valAfterHours,
+        selectedSegments: [{ id: "seg01-health" }, { id: "seg02-onboarding" }, { id: "seg03-s1-auto-payout" }, { id: "seg13-dossier-tamper" }],
+        serviceDate: "2026-12-13",
+      }),
+    /--allow-after-hours cannot permit validation or Bank S-D payment-capable runs/i,
+  );
+
+  // Even resuming a validation checkpoint with --allow-after-hours is rejected when UTC/Dhaka dates differ
+  const resumeValAfterHours = parseCliArgs(["--mode=resume", "--run-id=val-01", "--allow-after-hours"]);
+  assert.throws(
+    () =>
+      assertDhakaWindowAllowed({
+        clock: afterHoursClock,
+        opts: resumeValAfterHours,
+        checkpoint: { state: { executionScope: "validation" } },
+        selectedSegments: [{ id: "seg13-dossier-tamper" }],
+        serviceDate: "2026-12-13",
+      }),
+    /--allow-after-hours cannot permit validation/i,
+  );
+
+  // Explicit non-payment single-segment check remains permitted with --allow-after-hours
+  const healthOnlyOpts = parseCliArgs(["--mode=scenario", "--scenario=seg01-health", "--allow-after-hours"]);
+  assert.equal(
+    assertDhakaWindowAllowed({
+      clock: afterHoursClock,
+      opts: healthOnlyOpts,
+      selectedSegments: [{ id: "seg01-health" }],
+      serviceDate: "2026-12-13",
+    }).nonPaymentAfterHours,
+    true,
+  );
+});
+
+test("historical presentation is opt-in and survives checkpoint and resume formatting", () => {
+  const args = ["--profile=presentation", "--pace=presentation", "--memory-profile=low-memory"];
+  assert.equal(parseCliArgs(args).allowHistorical, false);
+  assert.throws(() => parseCliArgs(["--profile=rehearsal", "--allow-historical"]), /full presentation/);
+  const opts = parseCliArgs([...args, "--allow-historical"]);
+  const state = CheckpointStore.createInitial({ ...opts, runId: "mixed-test" });
+  assert.equal(state.allowHistorical, true);
+  const cmd = formatResumeCommand({ ...state, memoryProfileId: "low-memory" });
+  const resume = parseCliArgs(cmd.split(" -- ")[1].split(" "));
+  assert.equal(resume.mode, "resume");
+  assert.equal(resume.allowHistorical, true);
+  assert.equal(resume.memoryProfile.id, "low-memory");
+});
+
+test("mixed presentation accepts projected OOD panels only with valid routes", () => {
+  const plan = buildWalkthroughPlan({ profile: "presentation", serviceDate: "2026-12-13", runId: "mixed" });
+  const rows = ["S1_clean_auto_payout", "S2_unpaid_timeout", "S5_ml_high_risk", "S8_audit_sampling"]
+    .map(id => ({ id, ood: true, round1: "PANEL_REVIEW" }));
+  const report = { rows, s1Go: false, s5Go: false };
+  assert.throws(() => verifyPresentationRoutes(plan, report), /no verified fixture/);
+  plan.allowHistorical = true;
+  verifyPresentationRoutes(plan, report);
+  for (const row of rows) {
+    assert.throws(() => verifyPresentationRoutes(plan, { ...report, rows: rows.filter(r => r !== row) }));
+    assert.throws(() => verifyPresentationRoutes(plan, { ...report, rows: rows.map(r =>
+      r === row ? { ...r, round1: "UNKNOWN" } : r) }));
+  }
+});
+
+test("defence only runs one live claim and resumes inside its six stages", () => {
+  const opts = parseCliArgs(["--profile=presentation", "--mode=defence", "--memory-profile=low-memory"]);
+  assert.equal(opts.pace, "presentation");
+  assert.equal(opts.allowHistorical, true);
+  assert.throws(() => parseCliArgs(["--profile=rehearsal", "--mode=defence"]));
+  const order = ["seg01-health", "seg02-onboarding", "seg03-s1-auto-payout",
+    "defence-outcomes", "seg13-dossier-tamper", "seg14-final-health"];
+  assert.deepEqual(selectSegmentsToRun(opts, null).map(s => s.id), order);
+  const state = CheckpointStore.createInitial({ ...opts, executionScope: "defence", plannedSegments: order });
+  state.segments[order[0]] = { status: "completed" };
+  const resume = { mode: "resume" };
+  assert.deepEqual(selectSegmentsToRun(resume, { state }).map(s => s.id), order.slice(1));
+  assert.throws(() => selectSegmentsToRun({ ...resume, scenario: SEGMENT_ORDER[5] }, { state }));
+  assert.equal(selectSegmentsToRun({ mode: "full" }, null).length, 14);
+  verifyPresentationRoutes({ defence: true }, { rows: [{ id: "S1_clean_auto_payout", round1: "PANEL_REVIEW" }] });
+  assert.throws(() => verifyPresentationRoutes({ defence: true }, { rows: [] }));
+});
+
+test("defence always restores workers and avoids a second outage on recovery", async () => {
+  const { withDefenceQuorum } = await import("../segments/seg03-s1-auto-payout.mjs");
+  const calls = [];
+  const S1 = {};
+  const ctx = { plan: { defence: true }, speed: "fast",
+    checkpoint: { state: { scenarios: { S1 } }, recordScenario: (_, patch) => Object.assign(S1, patch) },
+    terminal: { banner: async () => {}, ensureWorkerTopology: async nums => calls.push(nums),
+      restoreAllWorkersVerified: async () => calls.push("restored") } };
+  await assert.rejects(withDefenceQuorum(ctx, async () => { throw new Error("interrupted"); }), /interrupted/);
+  await withDefenceQuorum(ctx, async () => calls.push("resumed"));
+  assert.deepEqual(calls, [[1, 2], "restored", "resumed"]);
+});
+
+test("defence requires proof of a sealed evidence rejection", () => {
+  const claim = { id: HISTORICAL_EXAMPLES.rejection.claimId, status: "REJECTED" };
+  const record = { channel: "insurance-dev-lite-190", sections: { claim,
+    reviewRounds: [{ claimId: claim.id, status: claim.status, commitmentsCast: 4 }],
+    auditorDecisions: [{ reasonCode: "INSUFFICIENT_REQUIRED_EVIDENCE" }] } };
+  assert.equal(verifyHistoricalReadback("rejection", record).decision, "REJECTED");
+  record.sections.auditorDecisions = [];
+  assert.throws(() => verifyHistoricalReadback("rejection", record));
 });

@@ -664,13 +664,19 @@ export function resolveScenarioFixture(plan, scenarioKey, liveE4Report) {
   if (!liveE4Report || !Array.isArray(liveE4Report.rows)) {
     return { active: primary, usedFallback: false, reason: "live E4 report unavailable" };
   }
+  if (plan.defence && scenarioKey === "S1") {
+    return { active: primary, usedFallback: false, reason: "Show the actual E4 decision for the primary claim" };
+  }
   const backupRow = liveE4Report.rows.find(r => r.id === (scenarioKey === "S1" ? "BACKUP_clean" : "BACKUP_high_risk"));
   const approvedBackup = backupRow?.ood === false && (scenarioKey === "S1"
     ? backupRow.round1 === "REQUEST_EVIDENCE"
     : backupRow.round1 === "PANEL_REVIEW" && backupRow.riskPercent > 17.07);
   if ((scenarioKey === "S1" && !liveE4Report.s1Go || scenarioKey === "S5" && !liveE4Report.s5Go) && !approvedBackup) {
     const reason = `${scenarioKey}: no verified fixture for the planned E4 route`;
-    if (plan.profile === "presentation") throw new Error(reason);
+    if (plan.profile === "presentation") {
+      const row = liveE4Report.rows.find(r => r.id.startsWith(scenarioKey + "_"));
+      if (!plan.allowHistorical || row?.ood !== true || row.round1 !== "PANEL_REVIEW") throw new Error(reason);
+    }
     return { active: primary, usedFallback: false, reason };
   }
   if (scenarioKey === "S1" && liveE4Report.s1Go === false) {

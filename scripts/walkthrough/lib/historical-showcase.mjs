@@ -1,11 +1,24 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { STAFF_ACCOUNTS } from "./config.mjs";
-import { pause, smoothScrollIntoView } from "./pacing.mjs";
-import { loadMedicalCaseUI, signInStaffUI } from "./ui-actions.mjs";
+import { presentClick, presentFrameResult } from "./choreography.mjs";
+import { pause } from "./pacing.mjs";
+import { getActiveWalkthroughChoreography, loadMedicalCaseUI, signInStaffUI } from "./ui-actions.mjs";
 
 export const HISTORICAL_EXAMPLES = Object.freeze({
+  rejection: Object.freeze({
+    key: "rejection",
+    claimId: "medical-efabb649-c290-49c5-9fdb-b2e3ae8de728",
+    title: "Auditor rejection for insufficient evidence",
+    description: "The panel rejected the claim because the required evidence was insufficient.",
+  }),
+  panel: Object.freeze({
+    key: "panel",
+    claimId: "medical-e9e163cf-7503-424d-ae5a-52c07499ebe1",
+    title: "Sealed auditor approval and bank settlement",
+    description: "The panel approved a referred claim that the bank subsequently settled.",
+  }),
   automatic: Object.freeze({
     key: "automatic",
     claimId: "medical-1cc852c6-5045-46d0-80ad-ecec06375ac3",
@@ -85,6 +98,15 @@ export function verifyHistoricalReadback(key, readback) {
     return { claim, blockHeight, decision: approved.decision, periodId: null };
   }
 
+  if (key === "rejection" || key === "panel") {
+    const rejected = key === "rejection";
+    const decision = rejected ? "REJECTED" : "APPROVED";
+    assert.equal(claim.status, rejected ? "REJECTED" : "SETTLED");
+    assert.ok(sections.reviewRounds?.some(r => r.claimId === claim.id && r.status === decision && r.commitmentsCast > 0));
+    if (rejected) assert.ok(sections.auditorDecisions?.some(d => d.reasonCode === "INSUFFICIENT_REQUIRED_EVIDENCE"));
+    return { claim, blockHeight, decision, periodId: null };
+  }
+
   // key === "audit"
   const sample = auditSampling.find(
     (s) => s.selection?.claimId === spec.claimId && s.selection?.selected && s.selection?.status === "AUDIT_SEED_DEFAULTED",
@@ -120,6 +142,7 @@ function writeHistoricalMarkdown(outDir, demonstrations) {
 
 export async function demonstrateHistoricalExample(ctx, key, { segmentId, screenshotPrefix } = {}) {
   const { checkpoint, browser, evidence, terminal, speed, signal } = ctx;
+  const choreography = ctx.choreography ?? getActiveWalkthroughChoreography();
   const spec = HISTORICAL_EXAMPLES[key];
   if (!spec) {
     throw new Error(`Unknown historical example key: ${key}`);
@@ -129,12 +152,15 @@ export async function demonstrateHistoricalExample(ctx, key, { segmentId, screen
   const outDir = path.join(runDir, "historical");
   mkdirSync(outDir, { recursive: true });
 
-  terminal.banner(
+  await terminal.banner(
     `[HISTORICAL — READ-ONLY RETAINED LEDGER] ${spec.title}`,
     `Claim: ${spec.claimId} (not a new transaction; existing retained Fabric state)`,
+    { showTerminal: true },
   );
 
-  const readbackPath = path.join(outDir, `${key}-peer.json`);
+  // A resumed segment needs fresh proof. The exporter deliberately refuses overwrites.
+  let readbackPath = path.join(outDir, `${key}-peer.json`);
+  if (existsSync(readbackPath)) readbackPath = path.join(outDir, `${key}-peer-${Date.now()}.json`);
   await terminal.exportReadback(spec.claimId, readbackPath);
   const readback = JSON.parse(readFileSync(readbackPath, "utf8"));
   const verified = verifyHistoricalReadback(key, readback);
@@ -153,14 +179,23 @@ export async function demonstrateHistoricalExample(ctx, key, { segmentId, screen
       ...(verified.claim.medicalDuplicateReview ? { medicalDuplicateReview: verified.claim.medicalDuplicateReview } : {}),
       ...(verified.periodId ? { auditPeriodId: verified.periodId, auditStatus: "AUDIT_SEED_DEFAULTED" } : {}),
     };
-    console.log(`[HISTORICAL — READ-ONLY] Verified peer readback:\n${JSON.stringify(summaryPayload, null, 2)}`);
+    const formatted = JSON.stringify(summaryPayload, null, 2);
+    console.log(`[HISTORICAL — READ-ONLY] Verified peer readback:\n${formatted}`);
+    await terminal.writePresenterOutput?.(`[HISTORICAL — READ-ONLY] Verified Peer Readback (${spec.claimId})`, formatted);
   }
-  await pause(speed, "afterTerminalCommandMs", signal);
+  await pause(speed, "afterProofMs", signal);
 
   const insurerPage = await browser.getRolePage("insurer", {
     expectedWorkspace: "insurer",
     expectedIdentity: STAFF_ACCOUNTS.insurer.displayName,
     authenticateFn: (p) => signInStaffUI(p, "insurer", speed, signal),
+  });
+  await choreography?.setStage(insurerPage, {
+    scenario: spec.title,
+    role: "Insurer Administrator",
+    action: spec.title,
+    progress: "Read-Only Reference",
+    historical: true,
   });
 
   const view = await loadMedicalCaseUI(insurerPage, "claims", spec.claimId, speed, signal);
@@ -169,8 +204,12 @@ export async function demonstrateHistoricalExample(ctx, key, { segmentId, screen
   }
 
   const reviewCard = insurerPage.locator("#medical-review");
-  await smoothScrollIntoView(reviewCard, speed, signal);
-  await pause(speed, "afterOracleDecisionMs", signal);
+  await presentFrameResult(insurerPage, reviewCard, {
+    speedKey: speed,
+    pauseKind: "afterProofMs",
+    signal,
+    choreography,
+  });
 
   const prefix = screenshotPrefix || key;
   const mainShot = await evidence.captureScreenshot(insurerPage, segmentId || key, `${prefix}-historical-${key}`);
@@ -178,15 +217,22 @@ export async function demonstrateHistoricalExample(ctx, key, { segmentId, screen
   let periodShot = null;
   if (key === "audit" && verified.periodId) {
     const periodCard = insurerPage.locator("details.auditPeriodCard");
-    await smoothScrollIntoView(periodCard, speed, signal);
     if ((await periodCard.getAttribute("open")) === null) {
-      await periodCard.locator("summary").click();
+      await presentClick(insurerPage, periodCard.locator("summary"), {
+        speedKey: speed,
+        signal,
+        choreography,
+      });
     }
     await periodCard.getByLabel("Audit period ID", { exact: true }).fill(verified.periodId);
     const respPromise = insurerPage.waitForResponse(
       (r) => r.url().includes("/api/medical/audit-period?") && r.request().method() === "GET",
     );
-    await periodCard.getByRole("button", { name: "Read period", exact: true }).click();
+    await presentClick(insurerPage, periodCard.getByRole("button", { name: "Read period", exact: true }), {
+      speedKey: speed,
+      signal,
+      choreography,
+    });
     const resp = await respPromise;
     const result = await resp.json();
     if (!resp.ok() || result?.period?.status !== "AUDIT_SEED_DEFAULTED") {
@@ -194,8 +240,13 @@ export async function demonstrateHistoricalExample(ctx, key, { segmentId, screen
         `Historical audit period ${verified.periodId} expected AUDIT_SEED_DEFAULTED, got ${result?.period?.status} (HTTP ${resp.status()})`,
       );
     }
-    await periodCard.locator(".reviewSummaryRow").waitFor({ state: "visible", timeout: 25_000 });
-    await pause(speed, "afterOracleDecisionMs", signal);
+    await presentFrameResult(insurerPage, periodCard.locator(".reviewSummaryRow"), {
+      speedKey: speed,
+      pauseKind: "afterProofMs",
+      signal,
+      choreography,
+      timeout: 25_000,
+    });
     periodShot = await evidence.captureScreenshot(insurerPage, segmentId || key, `${prefix}-historical-audit-period`);
   }
 

@@ -1,7 +1,7 @@
 import { STAFF_ACCOUNTS } from "../lib/config.mjs";
+import { presentFrameResult } from "../lib/choreography.mjs";
 import { demonstrateHistoricalExample } from "../lib/historical-showcase.mjs";
 import { isOracleFinalized } from "../lib/ledger-reconcile.mjs";
-import { pause } from "../lib/pacing.mjs";
 import {
   confirmPatientPaymentUI,
   ensureOracleRound1CompleteUI,
@@ -15,9 +15,15 @@ export const title = "Segment 9 (S6) — Same-Date Duplicate Screening Override 
 export const priority = "High";
 
 export async function run(ctx) {
-  const { plan, checkpoint, browser, evidence, terminal, speed, signal } = ctx;
+  const { plan, checkpoint, browser, evidence, terminal, speed, signal, choreography } = ctx;
   const sc = plan.scenarios.S6;
-  terminal.banner(`SEGMENT 9 (S6): ${sc.scenarioKey} — Same-day overlapping claim`);
+  await terminal.banner(`SEGMENT 9 (S6): ${sc.scenarioKey} — Same-day overlapping claim`);
+  await choreography?.setStage(null, {
+    scenario: "S6 · Duplicate Screening Guard",
+    role: "Hospital / Customer",
+    action: "Submitting same-date overlapping diagnostic claim",
+    progress: "Phase · Duplicate Check",
+  });
 
   const { claimId } = await runCommonStageAUI(ctx, sc, {
     customerKey: "kazi",
@@ -57,8 +63,13 @@ export async function run(ctx) {
       (v) => v.claim.status === "MEDICAL_REVIEW_REQUIRED",
       { label: "S6 Round 2 duplicate override to MEDICAL_REVIEW_REQUIRED", timeoutMs: 120_000, speedKey: speed, signal },
     );
+    await presentFrameResult(iPage2, iPage2.locator("#medical-review"), {
+      speedKey: speed,
+      pauseKind: "afterOracleDecisionMs",
+      signal,
+      choreography,
+    });
     await evidence.captureScreenshot(iPage2, id, "s6-duplicate-screening-override");
-    await pause(speed, "afterOracleDecisionMs", signal);
   }
 
   if (view.claim.status !== "MEDICAL_REVIEW_REQUIRED") {

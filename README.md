@@ -1,221 +1,245 @@
-# Block-Insure Fabric
+<div align="center">
 
-[![Fabric CI](https://github.com/kazi-kamruddin/Block-Insure_fabric/actions/workflows/quality.yml/badge.svg?branch=main&event=push)](https://github.com/kazi-kamruddin/Block-Insure_fabric/actions/workflows/quality.yml)
+# ClaimAccord
 
-**[Current medical demo](docs/ml-v2/PHASE3_RUNBOOK.md)** — retained LevelDB ledger with E4 verify-before-pay routing, panel decisions, appeal and simulated BDT payouts.
+### A Phased Blockchain Architecture for Transparent and Oracle-Driven Insurance Settlements
 
-Block-Insure Fabric is the permissioned Hyperledger Fabric evolution of the
-Block-Insure insurance platform. It retains the insurance workflows from
-the Ethereum prototype—policies, claims, clinical cross-checking, auditor
-review, banking, and evidence auditability—while using organization-issued
-identities and Fabric ledger controls.
+[![Ledger](https://img.shields.io/badge/Ledger-Hyperledger_Fabric-155E75?style=for-the-badge)](network/)
+[![Chaincode](https://img.shields.io/badge/Chaincode-Go-007D9C?style=for-the-badge&logo=go&logoColor=white)](chaincode/insurance-contract/)
+[![Web](https://img.shields.io/badge/Web-Next.js_16-171717?style=for-the-badge&logo=nextdotjs&logoColor=white)](apps/web/)
 
-## Current architecture
+[![Oracles](https://img.shields.io/badge/Oracles-Node.js_24-357237?style=for-the-badge&logo=nodedotjs&logoColor=white)](services/oracle-worker/)
+[![Risk model](https://img.shields.io/badge/Risk_model-EBM-80530A?style=for-the-badge&logo=python&logoColor=white)](docs/ml-v2/RESULTS.md)
+[![Formal methods](https://img.shields.io/badge/Verification-TLA%2B_%2F_TLC-51458C?style=for-the-badge)](formal/oracle-v3/)
 
-The thesis demonstration uses `insurance-dev-lite-190`, a LevelDB channel
-with five business MSPs, one Raft orderer, Go chaincode and a Next.js
-Gateway on loopback port 3219. The Gateway holds Fabric identities. The
-policyholder, hospital, insurer, bank and auditor use role-scoped workspaces.
-Scoped collections hold medical facts and private Bank state. Encrypted
-evidence files stay off-ledger, with references and digests on the ledger.
+[![Quality](https://github.com/kazi-kamruddin/ClaimAccord/actions/workflows/quality.yml/badge.svg?branch=main&event=push)](https://github.com/kazi-kamruddin/ClaimAccord/actions/workflows/quality.yml)
 
-Three Oracle subjects in one OracleMSP run on the same host. Quorum requires
-two exact matches on the request-pinned fact vector and routing decision.
-Source records carry signed authority, origin
-and derivation data. An eligible diagnostic claim can qualify for automatic
-approval once exact quorum agrees and chaincode verifies independent Bank
-payment evidence. Cases requiring review use a four-person panel with
-three approvals or two rejections. Bank settlement uses simulated BDT and
-checks the current version's approval certificate.
+[**Overview**](#overview) · [**Workspaces**](#workspaces) · [**Architecture**](#architecture) · [**Results**](#results) · [**Getting started**](#getting-started) · [**Live demo**](#live-demo) · [**Verification**](#verification)
 
-The retained definition is chaincode `1.11.0-ml` at lifecycle sequence 6.
-A shared CCaaS process serves the peers. The active E4 release uses policy
-`verify-before-pay-v3`, a 180-second payment evidence window and a
-manifest-pinned Hospital 2 operating history. New requests require chaincode
-checks on the signed licence, accreditation, tariff and Bank payment
-content. S-B is simulated regulator data. Sealed votes, Auditor-peer
-disclosure and certificate v3 remain part of the medical workflow.
-[Sequence 6 evidence](docs/results/ml-phase4b-closeout-2026-12-01.md) ·
-[Historical sequence 4 record](docs/results/session-c-2026-11-26.md)
+</div>
 
-[Deployment provenance](docs/provenance.md) · [Dev-lite runbook](docs/dev-lite-medical.md) · [R2 design](docs/oracle-v2/R2-DESIGN.md) · [Defence checklist](docs/defence-checklist.md) · [Historical deployments](docs/archive/README.md)
+---
 
-The [thesis contribution](docs/paper/contribution.md) evaluates provenance
-conditions and Oracle routing on synthetic evidence. The [ML tables](docs/paper/ml-evidence.md)
-give the scope and limits of the frozen evaluator and shadow challengers.
+## Overview
 
-## Workspace layout
+**ClaimAccord** is a health insurance research prototype that follows a claim from a hospital bill to a bank transfer. It gives the people involved a shared record of who supplied the evidence, why a claim went to review and which decision authorised the payment.
 
-This repository is standalone: runtime, build, tests and operational tooling do
-not require the Solidity implementation or an imported copy. Shared methodology
-is represented by Fabric-owned frozen assets and source-hashed test fixtures.
-Other implementations serve only as read-only development references.
+Consider a hospital that issues an invoice and a receipt generated from that invoice. Both documents can have valid signatures and still repeat the same mistake. **How much did the patient actually pay?** ClaimAccord traces both records to their origin. When a diagnostic claim otherwise qualifies for automatic approval, the system requests separate confirmation from the bank. If the evidence is missing or conflicts, an auditor panel can investigate.
 
-The [Fabric research dataset guide](datasets/hybrid-v1/README.md) explains
-how to verify the local Medicare benchmark archive and prepare the isolated
-5,000-record comparison workload.
+The project began as an Ethereum prototype under the working title *Block-Insure*. This repository contains the standalone Hyperledger Fabric implementation. Five organisations use their own identities and access rules, so an auditor can check a disputed charge without receiving the hospital's entire record.
 
-- `network/` — local Fabric topology, channel configuration, and lifecycle scripts.
-- `chaincode/insurance-contract/` — insurance domain chaincode and its tests.
-- `apps/web/` — Next.js web application.
-- `docs/` — architecture, role model, and implementation notes.
-- `scripts/` — shared verification and supervised demonstration automation.
-- `services/oracle-worker/` — separately configured Oracle processes, registry fixtures,
-  durable cursors, and health reporting.
-- `formal/insurance-workflow/` — TLA+ specification and exhaustive executable checker.
-- `benchmarks/` — Hyperledger Caliper and end-to-end Oracle fault experiments.
+> **Research scope** — The demonstration runs on one host with synthetic patients, simulated regulator records and simulated payments in Bangladeshi taka (BDT). It tests evidence and workflow controls. A verified payment alone cannot establish that care took place.
 
-Server-side Gateway, identity, evidence, fraud, event, and research modules are
-co-located under `apps/web/lib/`; cross-component browser tests live in
-`apps/web/e2e/`.
+[Follow a claim](docs/scenario-cookbook.md) · [Read the research contribution](docs/paper/contribution.md) · [Inspect the results register](docs/ml-v2/RESULTS_REGISTER.md)
 
-`reference/` contains the prior Ethereum implementation and a dated Fabric
-context snapshot for local study. It is deliberately ignored by Git; edits to
-`reference/context Block_Insure_Fabric 13oct.md` remain local unless
-explicitly added to version control. The nested Ethereum implementation is not
-the active runtime.
+## Workspaces
 
-## Implemented architecture
+Five human roles use the web application. The Oracle organisation runs background workers. A policyholder uses the insurer's service without operating a Fabric peer.
 
-The local network models separate organizations for the insurer, hospital,
-bank, auditor, and Oracle services. The R2 profile uses LevelDB. Archived
-profiles also use CouchDB. Go chaincode enforces
-MSP membership, certificate role attributes, asset ownership, and the complete
-policy-to-settlement and policy-to-benefit state machines. The Next.js server accesses the ledger
-through Fabric Gateway; browsers never hold Fabric private keys.
+| Workspace | What the user does | What the next participant can check |
+| :--- | :--- | :--- |
+| **Hospital** | Record the episode, service date, diagnosis and bill. Correct errors through a revision. | Which version of the bill supports the claim. |
+| **Policyholder** | Select a covered episode, calculate reimbursement, encrypt a receipt and submit a claim or appeal. | Which evidence the claimant supplied and who has access. |
+| **Insurer** | Verify patient association, start evidence checks, inspect referral reasons and authorise settlement. | The claim version, approved amount and supporting decision. |
+| **Auditor** | Acknowledge disclosed facts, inspect granted evidence and cast a sealed vote. | The panel decision and the votes revealed for that round. |
+| **Bank** | Confirm the patient's payment to the hospital, then execute an authorised reimbursement separately. | The original payment evidence and the later payout reference. |
+
+The [scenario cookbook](docs/scenario-cookbook.md) walks through four cases including a missing bank confirmation and a corrected appeal. The [policy lifecycle guide](docs/policy-premium-benefit-lifecycles.md) covers enrolment, premiums, reconciliation and benefits.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Role-based web workspaces"] -->|Signed session| GW["Next.js server and Fabric Gateway"]
+    GW -->|Submit or query| CC["Go chaincode on Hyperledger Fabric"]
+    CC -->|Verification request| OR["Three Oracle workers"]
+    SRC["Hospital, regulator and bank sources"] -->|Signed records| OR
+    OR -->|Commit and reveal| CC
+    CC -->|Exceptions| PANEL["Four assigned auditors"]
+    PANEL -->|Sealed votes| CC
+    CC -->|Approved claim version| PAY["Insurer authorisation and bank payout"]
+    PAY -->|Settlement record| CC
+    CC -->|Peer readback| VERIFY["Independent dossier verifier"]
+    GW -->|Exported dossier| VERIFY
+```
+
+### How a claim reaches settlement
+
+1. **Bind the claim to a bill.** The insurer checks patient association. Chaincode checks coverage, the episode revision and the amount payable. A corrected appeal creates a new claim version.
+2. **Check the sources.** Workers verify signatures, follow derivation links and compare records with anchored Merkle roots. A mirror can keep a source available, but it adds no independent evidence.
+3. **Agree on the facts.** Each worker commits a digest before revealing its result. Two of three must agree exactly on the facts and routing decision. The first accepted reveal closes commitments. Chaincode also checks the signed licence, accreditation, tariff and bank payment contents under the rules pinned to the request.
+4. **Route uncertainty to people.** An eligible claim can wait up to 180 seconds for independent payment evidence in the demo. Missing evidence, failed agreement or a material risk flag can trigger review. Four assigned auditors vote in two stages. Three approvals accept the claim and two rejections reject it.
+5. **Settle and verify.** The bank checks the current approval certificate and insurer authorisation before executing the simulated transfer. A reviewer can compare a disclosed dossier against a separate peer's ledger record.
+
+### Data and trust boundaries
+
+| Boundary | Enforcement |
+| :--- | :--- |
+| Browser and server | The browser holds a signed HTTP-only session. Enrolled Fabric signing keys stay on the server. Go chaincode enforces permissions and ledger transitions. |
+| Medical evidence | Encrypted documents stay off-ledger. Private collections hold restricted facts. Shared hashes let authorised reviewers check a disclosure against the original. |
+| Banking | The Bank and Insurer both endorse private banking writes. The signer that confirms a patient's payment has a separate role from the one that executes settlement. |
+| Risk scoring | Workers run an integer Explainable Boosting Machine (EBM). Its score guides routing. It cannot authorise a transfer. |
+| Independence | The three workers share one Oracle organisation and one host in the demo. Matching outputs demonstrate reproducibility under that setup. They do not establish operational independence. |
+
+[Evidence security](docs/evidence-security.md) · [Private banking and Merkle proofs](docs/evidence-merkle-and-private-banking.md) · [Oracle protocol](docs/oracle-consensus.md) · [Formal model](formal/oracle-v3/)
+
+### Technology stack
+
+| Layer | Technologies | Source |
+| :--- | :--- | :--- |
+| Web application | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Zod, Tesseract.js | [Web](apps/web/) |
+| Ledger access | Fabric Gateway, gRPC, server-side identities, event projections | [Application services](apps/web/lib/) |
+| Network | Hyperledger Fabric, five business peers, Raft ordering, LevelDB, Docker | [Network](network/) |
+| Smart contracts | Go 1.26.11, chaincode as a service, private data collections | [Contract](chaincode/insurance-contract/src/) |
+| Evidence and consensus | Node.js 24, Ed25519, Merkle proofs, commit–reveal voting | [Workers](services/oracle-worker/) · [Adapters](services/integrations/source-adapters/) |
+| Model development | Python, EBM, XGBoost, TabM, integer inference in Node.js | [Benchmarks](benchmarks/ml-v2/) |
+| Verification | TLA+, TLC, Python dossier verifier, Vitest, Playwright, Go tests | [Models](formal/) · [Verifier](tools/verify-dossier/) · [CI](.github/workflows/quality.yml) |
+
+---
+
+## Results
+
+**Stronger evidence checks reduced incorrect approvals and increased the workload for auditors.** In a replay of 288 synthetic cases, we fixed the model advice at automatic approval and varied the evidence policy. The panel could review 144 cases.
+
+| Evidence policy | Incorrect automatic approvals | Cases requiring review | Unresolved |
+| :--- | ---: | ---: | ---: |
+| Shared snapshot | 180 | 8 | 0 |
+| Multiple sources | 72 | 128 | 0 |
+| Multiple sources with origin checks | 24 | 176 | 32 |
+
+The remaining errors involved a hospital and a claimant agreeing on a false amount. This experiment motivated the separate bank check in the current workflow. [Inspect all 12 scenarios and assumptions](docs/results/oracle-v2-phase3-2026-11-25.md).
+
+### What the risk model learned
+
+- **Claim risk.** At a 20% review budget across 15,012 held-out synthetic claims, the EBM selected 53.4% of injected loss, compared with 51.8% for trained XGBoost and 46.2% for TabM. The 95% interval for the paired cost difference against trained XGBoost included zero. The cost advantage remains uncertain.
+- **Unfamiliar hospitals.** EBM ranking performance fell from 0.8005 AUROC on test hospitals to 0.5488 on the sealed hospital group. Reproducing a score exactly does not guarantee that it transfers to new billing patterns.
+- **Provider ranking.** A separate offline study used 558,211 Medicare claims across 5,410 providers to examine the effect of billing volume. Provider labels and scores stay out of the live claim decision.
+
+[Study design](docs/ml-v2/PREREGISTRATION.md) · [Model comparisons](docs/ml-v2/RESULTS.md) · [Dataset guide](datasets/hybrid-v1/README.md) · [Sequence 6 verification](docs/results/ml-phase4b-closeout-2026-12-01.md)
+
+---
 
 ## Getting started
 
-Use the [scenario cookbook](docs/scenario-cookbook.md) for the retained R2
-demonstration. From the repository root, with Docker Desktop running, the
-retained artifacts in place, and a production `.next/standalone` build prepared
-offline, verify preflight, start the stack, and top up Hospital 2 history:
+### Explore a fresh clone
+
+Use Git and Node.js 24 for the quickest local check. The workflow explorer runs without Docker, a ledger, credentials or the earlier Ethereum repository.
+
+```bash
+git clone https://github.com/kazi-kamruddin/ClaimAccord.git
+cd ClaimAccord
+node formal/insurance-workflow/check-model.mjs --no-write
+```
+
+The [workflow explorer](formal/insurance-workflow/) checks seven invariants across 544 reachable states in a bounded model. To inspect the payment-specific model, follow the [Oracle V3 instructions](formal/oracle-v3/) for Java 17 and the TLC tools.
+
+### Work on the web application
+
+From the repository root, install the locked dependencies and run the web checks.
+
+```bash
+npm --prefix apps/web ci
+npm --prefix apps/web run typecheck
+npm --prefix apps/web test
+```
+
+For local development, copy [`apps/web/.env.example`](apps/web/.env.example) to `apps/web/.env.local`, generate a private `AUTH_SECRET` of at least 32 characters and configure the gateway for your development network. Start the development server with `npm --prefix apps/web run dev`. Ledger-backed actions require a running network and enrolled identities. See the [web guide](apps/web/) for configuration.
+
+## Live demo
+
+**Use this path only on a provisioned demonstration host.** A public clone omits the retained ledger volumes, enrolled identities, private credentials and local operating history. Keep the original material under `data/dev-lite/` and `network/organizations/` private. If preflight reports missing material, stop and recover the original inputs. Regenerating identities breaks continuity with the retained ledger.
+
+| Component | Retained configuration |
+| :--- | :--- |
+| Channel | `insurance-dev-lite-190` · LevelDB · five business organisations |
+| Chaincode | `insurance-contract_1.11.0-ml` · lifecycle sequence 6 · shared Go service |
+| Decision policy | `verify-before-pay-v3` · E4 integer EBM · predicate version 1 |
+| Services | Three Oracle workers and seven signed-source adapters, including the bank listener on port 3414 |
+| Web | [Workspace](http://127.0.0.1:3219/workspace) · [Presenter board](http://127.0.0.1:3219/showcase) |
+
+Use Windows PowerShell, Ubuntu on WSL and Docker Desktop. Prepare the standalone web build with `npm --prefix apps/web run build` while Fabric is stopped. Run the following from the repository root, proceeding only after preflight passes.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev-lite-preflight.ps1 -R2Demo
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Start
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Status
+```
+
+Check for **HEALTHY**, sequence 6, five peers, three workers and seven adapters. Before submitting a claim, refresh the synthetic Hospital 2 history.
+
+```powershell
 node benchmarks/ml-v2/demo-history/import.mjs --top-up
 ```
 
-Open `http://127.0.0.1:3219/workspace`. The supervisor starts the retained
-peers, shared ccaas, signed-source processes, three workers and production
-web app. Use `Status` and `Stop` on the same script. A read-only inspection
-uses `Start -ReadOnly` and keeps Oracle event consumption and source publishing off.
+Open the [workspace](http://127.0.0.1:3219/workspace) and follow the [scenario cookbook](docs/scenario-cookbook.md). Use `Start -Onboarding` for new customer enrolment. For inspection only, use `Start -ReadOnly` instead of `Start` and skip the history update. This leaves event consumption and source publishing off.
 
-The earlier November alignment candidate has its own
-[startup and browser rehearsal](docs/candidate-demonstration.md).
-The commands below describe separate development/network setup, not a procedure
-to repeat against preserved ledgers.
-
-The local Fabric network is implemented under `network/`. From Ubuntu WSL:
-
-For the separate legacy CouchDB stack, supply `FABRIC_COUCHDB_USERNAME` and
-`FABRIC_COUCHDB_PASSWORD` through the environment or the ignored
-`network/compose/.env`. Its published ports bind to loopback.
-
-```bash
-bash network/scripts/network.sh up
-bash network/scripts/deploy-chaincode.sh
-bash network/scripts/network.sh verify
-bash network/scripts/smoke-workflow.sh
-```
-
-The web application lives under `apps/web`. Copy `.env.example` to the ignored
-`.env.local`, generate an `AUTH_SECRET` of at least 32 characters, and run:
+Stop the supervised services while retaining the ledger volumes.
 
 ```powershell
-npm install
-npm run dev
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\r2-demo.ps1 Stop
 ```
 
-An optional supervised local event consumer can then be run from `apps/web`
-with `npm run events:sync`; `-- --once` performs a bounded complete catch-up and
-exits. It uses `EVENT_WORKER_SECRET` and never receives a Fabric private key.
+[Preflight checklist](docs/defence-checklist.md) · [Operations runbook](docs/ml-v2/PHASE3_RUNBOOK.md) · [Deployment provenance](docs/provenance.md)
 
-The application provides process and live-ledger health routes, signed local
-demo sessions, a `/showcase` presentation board, role-aware presenter guides,
-role-specific dashboards and guided transactions, ledger queries,
-and browser-encrypted evidence storage with on-ledger integrity/access records. Demo authentication and
-local filesystem storage are development adapters, not production identity or
-object-storage implementations.
+---
 
-For a supervised local deployment from the repository root, use
-`scripts/demo-stack.ps1`. `Preflight` is read-only, `Start` reuses the preserved
-ledger, `Status` checks the web app plus the event, banking, and Oracle workers, and `Stop` retains Fabric
-volumes. `CleanBootstrap -ConfirmReset` is deliberately destructive and is only
-for an explicitly approved clean showcase; it rebuilds the topology, deploys
-chaincode 1.4.0, seeds partner agreements, private balance-bearing Bank accounts, Hospital invoices, and the
-policy/benefit/Oracle catalog, then starts the web app, event worker, automatic
-premium-collection worker, and all three Oracle workers.
+## Verification
 
-See [the lifecycle design](docs/policy-premium-benefit-lifecycles.md) for policy,
-OTP, collection-worker, reconciliation, and benefit boundaries;
-[the partner and Hospital boundary](docs/partner-agreements-and-hospital-invoices.md)
-for agreement-scoped provider networks, independent invoices, and insurer
-cross-checking;
-[the local demonstration runbook](docs/local-demonstration.md) for the
-six-organization journey and [the evidence security boundary](docs/evidence-security.md)
-for the AES-GCM envelope, authorization path, and production limitations. The
-[adjudication design](docs/distributed-adjudication.md) documents assignment,
-quorum, timeout, appeal, and fraud decision-support boundaries. See the
-[operations and research design](docs/event-driven-operations-and-research.md)
-for Fabric event checkpointing, notification projection, evidence grants, and
-reproducible thesis metrics. The [Oracle consensus design](docs/oracle-consensus.md)
-documents certificate assignment, exact-result commit/reveal, version binding,
-worker independence, and manual-review fallback.
-The [Merkle and private-banking design](docs/evidence-merkle-and-private-banking.md)
-specifies canonical evidence proofs, transient input, collection membership, and
-the public/private account split.
-The [Phase 1 baseline](docs/results/phase1-baseline-2026-09-26.md) records the
-current source/package/ledger provenance, completed checks, workflow boundaries,
-and the remaining isolated live gate.
-The [privacy, formal-verification, and benchmarking design](docs/privacy-formal-benchmarking.md)
-defines the selective-disclosure protocol, checked invariants, experiment matrix,
-and interpretation limits.
-
-## Complete verification
-
-Code checks require only this checkout. Use Node.js 22.12 or newer within the
-22.x line, or a supported 24.x release, for the web test toolchain. Run
-`npm --prefix apps/web ci`, then its lint, typecheck, test, audit and build
-scripts. Oracle checks use `npm --prefix services/oracle-worker run check`,
-`npm --prefix services/oracle-worker run check:xgboost` and
-`npm --prefix services/oracle-worker test`. No sibling repository, imported
-reference directory, Fabric network or private environment file is needed for
-these code gates. The live verification below additionally requires this
-project's own network and enrolled identities.
-
-With Docker Desktop and the Fabric network running, create the isolated Phase 1
-channel once from Ubuntu WSL:
-
-```bash
-bash network/scripts/create-phase1-channel.sh
-```
-
-Then execute every code, network, security, browser, and live-workflow check
-from Windows PowerShell:
+Run these checks from the repository root after installing the web dependencies. Use Python 3.12 with pytest for the verifier tests. The Go script uses the pinned toolchain inside WSL. Run resource-intensive builds and model checks with the demonstration stack stopped.
 
 ```powershell
-.\scripts\demo-stack.ps1 Stop -KeepNetwork
-.\scripts\verify-phase1.ps1
-.\scripts\demo-stack.ps1 Start
+# Web quality and production build
+npm --prefix apps/web run lint
+npm --prefix apps/web run check:worker
+npm --prefix apps/web run build
+
+# Oracle protocol, model inference and signed sources
+npm --prefix services/oracle-worker run check
+npm --prefix services/oracle-worker run check:xgboost
+npm --prefix services/oracle-worker test
+node --test services/oracle-worker/test/ml-v2/*.test.mjs
+node --test services/integrations/source-adapters/test/*.test.mjs
+
+# Chaincode and independent dossier checks
+wsl --exec bash chaincode/insurance-contract/scripts/test.sh
+python -B -m pytest tools/verify-dossier -q -p no:cacheprovider
 ```
 
-The verifier needs exclusive access to the Next.js build and Oracle worker ports;
-it fails early with an actionable message if managed application services are
-still running. Fabric ledger volumes remain available throughout this sequence.
+To verify an exported claim, use the [dossier guide](tools/verify-dossier/) to obtain a disclosure and a separate peer readback. Substitute your local file paths below.
 
-The wrapper runs `verify-all.ps1` with an experiment channel and separate local
-evidence, event, Oracle, and browser-artifact paths. The preserved
-`insurance-channel` remains available for demonstrations. The command writes
-an ignored machine-readable summary to
-`verification-results/latest.json`. Its browser phase creates uniquely named
-local ledger records and proves role isolation plus automatic consensus and
-negative, divergent-snapshot, and unavailable-Oracle fallback settlement paths.
+```powershell
+python -B tools/verify-dossier/verify_dossier.py .\dossier.json --readback .\readback.json --require-readback
+```
 
-GitHub Actions also runs locked Next.js lint/type/unit/audit/build checks, Oracle
-worker protocol/durability tests, and native Go format/vet/tests on pushes and
-pull requests. The live Fabric/browser gate remains local because it depends on
-this repository's five-business-organization Docker network and enrolled
-development identities.
+[GitHub Actions](.github/workflows/quality.yml) runs code checks on pushes and pull requests. Live browser and settlement tests run locally because they depend on enrolled identities and a provisioned network.
+
+## Repository map
+
+```text
+ClaimAccord/
+├── apps/web/                       Role workspaces, Gateway and browser tests
+├── chaincode/insurance-contract/    Go contract, collection rules and tests
+├── network/                        Fabric configuration and lifecycle scripts
+├── services/
+│   ├── oracle-worker/               Evidence checks, inference and consensus
+│   └── integrations/source-adapters/ Signed source services and mirrors
+├── benchmarks/                     Model studies and workflow experiments
+├── formal/                         TLA+ specifications and model checkers
+├── tools/verify-dossier/           Independent verification of exported claims
+├── scripts/                        Demo supervision, preflight and verification
+└── docs/                           Runbooks, design records and experiment logs
+```
+
+<details>
+<summary><strong>Further reading and historical deployments</strong></summary>
+
+- **Business rules** · [Partner agreements and hospital invoices](docs/partner-agreements-and-hospital-invoices.md) · [Adjudication and appeals](docs/distributed-adjudication.md)
+- **Operations** · [Event processing](docs/event-driven-operations-and-research.md) · [Dev-lite deployment](docs/dev-lite-medical.md) · [Privacy and benchmarking](docs/privacy-formal-benchmarking.md)
+- **Research history** · [Earlier ML evidence](docs/paper/ml-evidence.md) · [Sequence 4 record](docs/results/session-c-2026-11-26.md) · [Phase 1 baseline](docs/results/phase1-baseline-2026-09-26.md)
+- **Earlier environments** · [November candidate](docs/candidate-demonstration.md) · [Legacy CouchDB demonstration](docs/local-demonstration.md) · [Archive](docs/archive/README.md)
+
+The [legacy network guide](network/README.md) and [Phase 1 verification script](scripts/verify-phase1.ps1) cover earlier deployments. These profiles use different channels, deployment scripts and credentials. Keep them separate from the retained sequence 6 network.
+
+</details>

@@ -32,20 +32,36 @@ import {
   sleepAbortable,
   smoothScrollIntoView,
   throwIfAborted,
-  typeHuman,
 } from "./pacing.mjs";
+import {
+  formatOracleWaitDetail,
+  frameElement,
+  presentCheck,
+  presentClick,
+  presentFrameResult,
+  presentSelect,
+  presentType,
+} from "./choreography.mjs";
 
 let activeTelemetry = null;
 export function setActiveWalkthroughTelemetry(telemetry) {
   activeTelemetry = telemetry ?? null;
 }
 
+let activeChoreography = null;
+export function setActiveWalkthroughChoreography(choreography) {
+  activeChoreography = choreography ?? null;
+}
+
+export function getActiveWalkthroughChoreography() {
+  return activeChoreography;
+}
+
 export function isTransientMemoryFloorRejection(status, body) {
   const msg = typeof body === "string" ? body : body?.message ?? "";
   const code = typeof body === "object" && body !== null ? String(body.code ?? "") : "";
   return (
-    status >= 400 &&
-    status < 500 &&
+    ((status >= 400 && status < 500) || status === 503) &&
     (!body?.state || body.state === "REJECTED") &&
     (/at least \d+\s*Mi?B/i.test(msg) ||
       /below the \d+\s*Mi?B business-write floor/i.test(msg) ||
@@ -222,6 +238,18 @@ export async function waitForWriteMemory(
   }
 }
 
+async function presentFrameConfirmation(page, primaryLocator, fallbackLocator, { speedKey, pauseKind = "afterActionMs", signal, choreography }) {
+  const hasPrimary = await primaryLocator.isVisible().catch(() => false);
+  const target = hasPrimary ? primaryLocator : fallbackLocator;
+  if (!target) {
+    await pause(speedKey, pauseKind, signal);
+    return;
+  }
+  await presentFrameResult(page, target, { speedKey, pauseKind, signal, choreography }).catch(() =>
+    pause(speedKey, pauseKind, signal),
+  );
+}
+
 async function expectVisible(locator, label, timeout = 30_000) {
   await locator.waitFor({ state: "visible", timeout }).catch((err) => {
     throw new Error(`Expected visible "${label}": ${err.message}`);
@@ -240,17 +268,28 @@ async function waitForEnabled(locator, label, timeout = 45_000, signal) {
   throw new Error(`Timed out waiting for "${label}" to become enabled.`);
 }
 
-export async function navigateWorkspaceSection(page, workspace, section) {
+export async function navigateWorkspaceSection(page, workspace, section, speedKey = "fast", signal) {
   const targetPath = section === "overview" ? `/workspace/${workspace}` : `/workspace/${workspace}/${section}`;
-  const currentPath = new URL(page.url()).pathname;
+  const currentPath = (() => {
+    try {
+      return new URL(page.url()).pathname;
+    } catch {
+      return "";
+    }
+  })();
   if (currentPath !== targetPath) {
     const navLink = page.locator(`nav[aria-label="Workspace pages"] a[href="${targetPath}"]`);
     if (await navLink.count()) {
-      await navLink.first().click();
+      await presentClick(page, navLink.first(), {
+        speedKey,
+        signal,
+        choreography: activeChoreography,
+      });
     } else {
       await page.goto(targetPath);
     }
     await page.waitForURL((url) => url.pathname === targetPath, { timeout: 30_000 });
+    await activeChoreography?.syncToPage(page);
   }
   await expectVisible(page.locator("#workspace-page-title"), `page title (${targetPath})`);
 }
@@ -259,50 +298,90 @@ export async function signInStaffUI(page, roleKey, speedKey = "fast", signal) {
   const acct = STAFF_ACCOUNTS[roleKey];
   if (!acct) throw new Error(`Unknown staff role key: ${roleKey}`);
 
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Staff Authentication",
+    role: acct.displayName,
+    action: `Signing in to ${acct.displayName} workspace`,
+  });
+
   await page.goto("/workspace");
+  await activeChoreography?.syncToPage(page);
   const signInBtn = page.getByRole("button", { name: `Sign in as ${acct.displayName}`, exact: true });
   await expectVisible(signInBtn, `Sign in as ${acct.displayName}`);
-  await smoothScrollIntoView(signInBtn, speedKey, signal);
-  await signInBtn.click();
+  await presentClick(page, signInBtn, { speedKey, signal, choreography: activeChoreography });
 
   await page.waitForURL((url) => url.pathname.startsWith(`/workspace/${acct.workspace}`), { timeout: 45_000 });
   const sidebar = page.getByRole("complementary", { name: "Workspace" });
   await expectVisible(sidebar.getByText(acct.displayName, { exact: true }), `Sidebar ${acct.displayName}`);
+  await activeChoreography?.syncToPage(page);
   return acct;
 }
 
 export async function signUpCustomerUI(page, customer, speedKey = "fast", signal) {
+  await activeChoreography?.setStage(page, {
+    scenario: "Stage 0 · Customer Onboarding",
+    role: "New Customer",
+    action: "Submitting KYC profile & identity verification",
+  });
+
   await page.goto("/signup");
+  await activeChoreography?.syncToPage(page);
   const heading = page.getByRole("heading", { name: "Sign up for an insurance account" });
   await expectVisible(heading, "Signup heading");
+  await frameElement(page, heading, { speedKey, signal, choreography: activeChoreography });
 
-  await typeHuman(page.getByLabel("Email address", { exact: true }), customer.email, speedKey, signal);
-  await page.getByRole("button", { name: "Send code", exact: true }).click();
+  await presentType(page, page.getByLabel("Email address", { exact: true }), customer.email, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
+  await presentClick(page, page.getByRole("button", { name: "Send code", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   const codeEl = page.locator('output[aria-label="One-time verification code"] strong');
   await expectVisible(codeEl, "Signup verification code");
   const otp = (await codeEl.textContent())?.trim() ?? "";
   if (!/^\d{6}$/.test(otp)) throw new Error("Signup demo OTP was not rendered.");
 
-  await page.getByLabel("Verification code", { exact: true }).fill(otp);
-  await page.getByRole("button", { name: "Verify code", exact: true }).click();
+  await presentType(page, page.getByLabel("Verification code", { exact: true }), otp, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+    fastFill: true,
+  });
+  await presentClick(page, page.getByRole("button", { name: "Verify code", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   await expectVisible(page.getByLabel("Full name"), "KYC Full name");
-  await typeHuman(page.getByLabel("Full name"), customer.fullName, speedKey, signal);
-  await typeHuman(page.getByLabel("Phone"), customer.phone, speedKey, signal);
-  await page.getByLabel("Date of birth").fill(customer.dob);
-  await page.getByLabel("National ID").fill(customer.nid);
-  await typeHuman(page.getByLabel("Address (optional)"), customer.address, speedKey, signal);
-  await page.locator('input[name="consent"]').check();
-  await pause(speedKey, "beforeActionMs", signal);
-  await page.getByRole("button", { name: "Submit profile", exact: true }).click();
+  await presentType(page, page.getByLabel("Full name"), customer.fullName, { speedKey, signal, choreography: activeChoreography });
+  await presentType(page, page.getByLabel("Phone"), customer.phone, { speedKey, signal, choreography: activeChoreography });
+  await presentType(page, page.getByLabel("Date of birth"), customer.dob, { speedKey, signal, choreography: activeChoreography, fastFill: true });
+  await presentType(page, page.getByLabel("National ID"), customer.nid, { speedKey, signal, choreography: activeChoreography, fastFill: true });
+  await presentType(page, page.getByLabel("Address (optional)"), customer.address, { speedKey, signal, choreography: activeChoreography });
+  await presentCheck(page, page.locator('input[name="consent"]'), { speedKey, signal, choreography: activeChoreography });
 
-  await expectVisible(
-    page.getByText("Profile submitted. The insurer will review it before you can sign in."),
-    "Profile submitted confirmation",
-    45_000,
-  );
-  await pause(speedKey, "afterActionMs", signal);
+  await activeChoreography?.setWait(page, { title: "Submitting KYC profile", detail: "Recording customer onboarding on Hyperledger Fabric" });
+  await presentClick(page, page.getByRole("button", { name: "Submit profile", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
+
+  const confEl = page.getByText("Profile submitted. The insurer will review it before you can sign in.");
+  await expectVisible(confEl, "Profile submitted confirmation", 45_000);
+  await activeChoreography?.clearWait(page);
+  await presentFrameResult(page, confEl, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
 }
 
 export async function signInCustomerUI(
@@ -312,23 +391,56 @@ export async function signInCustomerUI(
   speedKey = "fast",
   { expectedMemberId, verifyFullName = true, signal } = {},
 ) {
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Customer Sign-In",
+    role: expectedName ? `Customer (${expectedName})` : "Customer",
+    action: "Authenticating with one-time verification code",
+  });
+
   await page.goto("/signin");
+  await activeChoreography?.syncToPage(page);
   await expectVisible(page.getByRole("heading", { name: "Customer sign-in" }), "Customer sign-in heading");
 
-  await typeHuman(page.getByLabel("Email address", { exact: true }), email, speedKey, signal);
-  await page.getByRole("button", { name: "Send code", exact: true }).click();
+  await presentType(page, page.getByLabel("Email address", { exact: true }), email, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
+  await presentClick(page, page.getByRole("button", { name: "Send code", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   const codeEl = page.locator('output[aria-label="One-time verification code"] strong');
   await expectVisible(codeEl, "Login OTP");
+  if (activeChoreography?.enabled && speedKey === "presentation") {
+    await presentFrameResult(page, codeEl, {
+      speedKey,
+      pauseKind: "beforeActionMs",
+      signal,
+      choreography: activeChoreography,
+    });
+  }
   const otp = (await codeEl.textContent())?.trim() ?? "";
   if (!/^\d{6}$/.test(otp)) throw new Error("Customer login OTP was not rendered.");
 
-  await page.getByLabel("Verification code", { exact: true }).fill(otp);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await presentType(page, page.getByLabel("Verification code", { exact: true }), otp, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+    fastFill: true,
+  });
+  await presentClick(page, page.getByRole("button", { name: "Sign in", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   await page.waitForURL((url) => url.pathname.startsWith("/workspace/policyholder"), { timeout: 45_000 });
   const sidebar = page.getByRole("complementary", { name: "Workspace" });
   await expectVisible(sidebar, "Customer sidebar");
+  await activeChoreography?.syncToPage(page);
 
   const profile = await readCustomerProfileStrict(page);
   if ((profile.email ?? "").toLowerCase() !== email.toLowerCase()) {
@@ -350,30 +462,45 @@ export async function signInCustomerUI(
   if (!cardText.includes(profile.memberId)) {
     throw new Error(`Insurance card does not display authoritative member ID "${profile.memberId}".`);
   }
+  if (activeChoreography?.enabled && speedKey === "presentation") {
+    await presentFrameResult(page, card, {
+      speedKey,
+      pauseKind: "afterActionMs",
+      signal,
+      choreography: activeChoreography,
+    });
+  }
   return { memberId: profile.memberId, customer: profile };
 }
 
 export async function approveCustomerKYCUI(page, customerEmail, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "insurer", "customers");
+  await activeChoreography?.setStage(page, {
+    scenario: "Stage 0 · Customer Onboarding",
+    role: "Insurer Administrator",
+    action: "Reviewing and approving customer KYC registration",
+  });
+  await navigateWorkspaceSection(page, "insurer", "customers", speedKey, signal);
   const refreshBtn = page.getByRole("button", { name: "Refresh customers", exact: true });
   await expectVisible(refreshBtn, "Refresh customers");
   const queueResp = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/insurer/customers" && r.request().method() === "GET");
-  await refreshBtn.click();
+  await presentClick(page, refreshBtn, { speedKey, signal, choreography: activeChoreography });
   await queueResp;
 
   const entry = page.locator("article.customerQueueEntry").filter({ hasText: customerEmail }).first();
   await expectVisible(entry, `Customer queue entry ${customerEmail}`, 30_000);
-  await smoothScrollIntoView(entry, speedKey, signal);
+  await frameElement(page, entry, { speedKey, signal, choreography: activeChoreography });
   const memberId = (await entry.getAttribute("aria-label")) ?? "";
 
   const approveBtn = entry.getByRole("button", { name: "Approve customer", exact: true });
   if (await approveBtn.isVisible().catch(() => false)) {
+    await activeChoreography?.setWait(page, { title: "Approving customer KYC", detail: "Writing active member status to Fabric" });
     const respPromise = page.waitForResponse(
       (r) => new URL(r.url()).pathname === "/api/insurer/customers" && r.request().method() === "POST",
       { timeout: 120_000 },
     );
-    await approveBtn.click();
+    await presentClick(page, approveBtn, { speedKey, signal, choreography: activeChoreography });
     const resp = await respPromise;
+    await activeChoreography?.clearWait(page);
     if (!resp.ok()) {
       throw new Error(`Approve customer failed (${resp.status()}): ${await resp.text()}`);
     }
@@ -381,79 +508,136 @@ export async function approveCustomerKYCUI(page, customerEmail, speedKey = "fast
     if (body.customer?.status !== "ACTIVE") {
       throw new Error(`Approve customer returned unexpected status: ${body.customer?.status}`);
     }
-    await expectVisible(page.getByText("Customer approved.", { exact: true }), "Customer approved status");
+    await presentFrameResult(page, page.getByText("Customer approved.", { exact: true }), {
+      speedKey,
+      pauseKind: "afterActionMs",
+      signal,
+      choreography: activeChoreography,
+    });
   }
-  await pause(speedKey, "afterActionMs", signal);
   return memberId;
 }
 
 export async function requestBankLinkUI(page, { accountLabel, lastDigits }, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "policyholder", "payments");
+  await activeChoreography?.setStage(page, {
+    scenario: "Stage 0 · Bank Account Linking",
+    role: "Customer",
+    action: "Requesting commercial bank payout account link",
+  });
+  await navigateWorkspaceSection(page, "policyholder", "payments", speedKey, signal);
   const center = page.locator("#premium-center");
   await expectVisible(center, "Premium center");
 
   const nickInput = center.getByLabel("Account nickname", { exact: true });
   const digitsInput = center.getByLabel("Last digits of the account", { exact: true });
-  await typeHuman(nickInput, accountLabel, speedKey, signal);
-  await typeHuman(digitsInput, lastDigits, speedKey, signal);
+  await presentType(page, nickInput, accountLabel, { speedKey, signal, choreography: activeChoreography });
+  await presentType(page, digitsInput, lastDigits, { speedKey, signal, choreography: activeChoreography });
   await waitForWriteMemory(signal);
 
+  await activeChoreography?.setWait(page, { title: "Submitting bank link request", detail: "Recording pending bank link on ledger" });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-  await center.getByRole("button", { name: "Request account link", exact: true }).click();
+  await presentClick(page, center.getByRole("button", { name: "Request account link", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   if (!resp.ok()) throw new Error(`Request account link failed: ${await resp.text()}`);
-  await expectVisible(center.getByText("Link request submitted for bank verification."), "Bank link request status");
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameResult(page, center.getByText("Link request submitted for bank verification."), {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
 }
 
 export async function verifyBankLinkUI(page, { memberId, openingBalanceBdt = "60000.00" }, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "bank", "accounts");
+  await activeChoreography?.setStage(page, {
+    scenario: "Stage 0 · Bank Account Linking",
+    role: "Bangladesh Commercial Bank",
+    action: "Verifying customer account & opening balance endorsement",
+  });
+  await navigateWorkspaceSection(page, "bank", "accounts", speedKey, signal);
   const desk = page.locator("#bank-desk");
   await expectVisible(desk, "Bank desk");
-  await desk.getByRole("button", { name: "Refresh", exact: true }).click();
+  await presentClick(page, desk.getByRole("button", { name: "Refresh", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   const item = desk.locator(".queueItem").filter({ hasText: memberId }).first();
   await expectVisible(item, `Pending link request for ${memberId}`, 30_000);
-  await smoothScrollIntoView(item, speedKey, signal);
+  await frameElement(page, item, { speedKey, signal, choreography: activeChoreography });
 
   const balInput = item.getByLabel("Verified balance (BDT)");
-  await balInput.fill(openingBalanceBdt);
+  await presentType(page, balInput, openingBalanceBdt, { speedKey, signal, choreography: activeChoreography, fastFill: true });
   await waitForWriteMemory(signal);
+  await activeChoreography?.setWait(page, { title: "Endorsing bank link", detail: "Co-signing bank-insurer private link on Fabric" });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-  await item.getByRole("button", { name: "Verify and link", exact: true }).click();
+  await presentClick(page, item.getByRole("button", { name: "Verify and link", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   if (!resp.ok()) throw new Error(`Verify and link failed: ${await resp.text()}`);
-  await expectVisible(desk.locator(".statusSuccess"), "Bank link verified status");
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameResult(page, desk.locator(".statusSuccess"), {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
 }
 
 export async function acquireMedicalPolicyUI(page, { packageId, policyId, startDate, endDate }, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "policyholder", "policies");
+  await activeChoreography?.setStage(page, {
+    scenario: "Stage 0 · Policy Acquisition",
+    role: "Customer",
+    action: "Selecting medical coverage package & accepting terms",
+  });
+  await navigateWorkspaceSection(page, "policyholder", "policies", speedKey, signal);
   const card = page.locator("#guided-workflow");
   await expectVisible(card, "Policy workflow card");
 
   const selector = card.getByLabel("Workflow action");
   if ((await selector.count()) && (await selector.inputValue()) !== "acquireMedicalPolicy") {
-    await selector.selectOption("acquireMedicalPolicy");
+    await presentSelect(page, selector, "acquireMedicalPolicy", { speedKey, signal, choreography: activeChoreography });
   }
 
   const offersPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/offers");
-  await card.getByRole("button", { name: "Load published packages", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Load published packages", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   await offersPromise;
 
-  await card.getByLabel("Medical package").selectOption(packageId);
+  await presentSelect(page, card.getByLabel("Medical package"), packageId, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const termsCheck = card.getByLabel("I accept these published terms");
   await expectVisible(termsCheck, "Terms checkbox");
-  await termsCheck.check();
+  await presentCheck(page, termsCheck, { speedKey, signal, choreography: activeChoreography });
 
   if (policyId) await card.locator('[name="id"]').fill(policyId);
   if (startDate) await card.locator('[name="startDate"]').fill(startDate);
   if (endDate) await card.locator('[name="endDate"]').fill(endDate);
 
   const chosenPolicyId = (await card.locator('[name="id"]').inputValue()).trim();
+  await activeChoreography?.setWait(page, { title: "Issuing medical policy", detail: "Recording pending-payment policy contract" });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-  await card.getByRole("button", { name: "Submit verified transaction", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Submit verified transaction", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   const body = await resp.json();
   if (!resp.ok()) throw new Error(`Acquire medical policy failed: ${JSON.stringify(body)}`);
   const finalPolicyId = body.result?.id ?? chosenPolicyId;
@@ -465,7 +649,12 @@ export async function acquireMedicalPolicyUI(page, { packageId, policyId, startD
 }
 
 export async function payFirstPremiumOtpUI(page, policyId, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "policyholder", "payments");
+  await activeChoreography?.setStage(page, {
+    scenario: "Stage 0 · Policy Activation",
+    role: "Customer",
+    action: "Authorizing first premium payment via OTP",
+  });
+  await navigateWorkspaceSection(page, "policyholder", "payments", speedKey, signal);
   const centerBefore = await readBankCenterStrict(page);
   const existingPolicy = (centerBefore.policies ?? []).find((p) => p.id === policyId);
   if (!existingPolicy) {
@@ -492,11 +681,11 @@ export async function payFirstPremiumOtpUI(page, policyId, speedKey = "fast", si
 
   if (decision.action === "RECOVER_SAVED_PAYMENT") {
     const manual = page.locator("#manual-premium");
-    await smoothScrollIntoView(manual, speedKey, signal);
+    await frameElement(page, manual, { speedKey, signal, choreography: activeChoreography });
     const recoverBtn = manual.getByRole("button", { name: "Recover saved payment", exact: true });
     await expectVisible(recoverBtn, "Recover saved payment button");
     const recReq = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/banking/premium-payment" && r.request().method() === "POST");
-    await recoverBtn.click();
+    await presentClick(page, recoverBtn, { speedKey, signal, choreography: activeChoreography });
     const recResp = await recReq;
     const recBody = await recResp.json();
     if (!recResp.ok()) throw new Error(`Recover saved payment failed: ${JSON.stringify(recBody)}`);
@@ -507,17 +696,29 @@ export async function payFirstPremiumOtpUI(page, policyId, speedKey = "fast", si
   } else {
     const center = page.locator("#premium-center");
     await expectVisible(center, "Premium center");
-    await center.getByRole("button", { name: "Refresh", exact: true }).click();
+    await presentClick(page, center.getByRole("button", { name: "Refresh", exact: true }), {
+      speedKey,
+      signal,
+      choreography: activeChoreography,
+    });
 
     const row = center.locator(".premiumPolicy").filter({ hasText: policyId }).first();
     await expectVisible(row, `Policy row ${policyId}`, 30_000);
-    await smoothScrollIntoView(row, speedKey, signal);
-    await row.getByRole("button", { name: /Pay first premium now|Pay next installment by OTP/ }).click();
+    await frameElement(page, row, { speedKey, signal, choreography: activeChoreography });
+    await presentClick(page, row.getByRole("button", { name: /Pay first premium now|Pay next installment by OTP/ }), {
+      speedKey,
+      signal,
+      choreography: activeChoreography,
+    });
 
     const manual = page.locator("#manual-premium");
-    await smoothScrollIntoView(manual, speedKey, signal);
+    await frameElement(page, manual, { speedKey, signal, choreography: activeChoreography });
     const otpReq = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/banking/otp" && r.request().method() === "POST");
-    await manual.getByRole("button", { name: "Email OTP", exact: true }).click();
+    await presentClick(page, manual.getByRole("button", { name: "Email OTP", exact: true }), {
+      speedKey,
+      signal,
+      choreography: activeChoreography,
+    });
     const otpResp = await otpReq;
     if (!otpResp.ok()) throw new Error(`Premium OTP request failed: ${await otpResp.text()}`);
 
@@ -526,13 +727,24 @@ export async function payFirstPremiumOtpUI(page, policyId, speedKey = "fast", si
     const otpVal = (await otpDisplay.textContent())?.trim() ?? "";
     const otpInput = manual.getByLabel("Six-digit OTP");
     if ((await otpInput.inputValue()).trim().length !== 6) {
-      await otpInput.fill(otpVal);
+      await presentType(page, otpInput, otpVal, {
+        speedKey,
+        signal,
+        choreography: activeChoreography,
+        fastFill: true,
+      });
     }
 
     await waitForWriteMemory(signal);
+    await activeChoreography?.setWait(page, { title: "Collecting first premium", detail: "Settling private transfer & activating policy" });
     const payReq = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/banking/premium-payment" && r.request().method() === "POST");
-    await manual.getByRole("button", { name: "Authorize premium", exact: true }).click();
+    await presentClick(page, manual.getByRole("button", { name: "Authorize premium", exact: true }), {
+      speedKey,
+      signal,
+      choreography: activeChoreography,
+    });
     const payResp = await payReq;
+    await activeChoreography?.clearWait(page);
     const payBody = await payResp.json();
     if (!payResp.ok()) throw new Error(`Authorize premium failed: ${JSON.stringify(payBody)}`);
     const txStatus = payBody.result?.status ?? payBody.status;
@@ -559,34 +771,53 @@ export async function saveHospitalEpisodeUI(
   speedKey = "fast",
   signal,
 ) {
-  await navigateWorkspaceSection(page, "hospital", "intake");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Hospital Intake",
+    role: "Chattogram Metropolitan Hospital",
+    action: "Recording verified hospital billing episode",
+  });
+  await navigateWorkspaceSection(page, "hospital", "intake", speedKey, signal);
   await recoverSavedWorkflowActionIfPresent(page, ["saveMedicalEpisode"]);
   const card = page.locator("#guided-workflow");
   await expectVisible(card, "Hospital intake form");
+  await frameElement(page, card, { speedKey, signal, choreography: activeChoreography });
 
-  await typeHuman(card.locator('[name="episodeReference"]'), episodeReference, speedKey, signal);
+  await presentType(page, card.locator('[name="episodeReference"]'), episodeReference, { speedKey, signal, choreography: activeChoreography });
   await card.locator('[name="expectedRevision"]').fill("0");
-  await typeHuman(card.locator('[name="patientReference"]'), memberId, speedKey, signal);
-  await card.locator('[name="service"]').selectOption(service);
+  await presentType(page, card.locator('[name="patientReference"]'), memberId, { speedKey, signal, choreography: activeChoreography });
+  await presentSelect(page, card.locator('[name="service"]'), service, { speedKey, signal, choreography: activeChoreography });
   await card.locator('[name="admissionDate"]').fill(serviceDate);
   await card.locator('[name="dischargeDate"]').fill(serviceDate);
   await card.locator('[name="serviceDate"]').fill(serviceDate);
-  await typeHuman(card.locator('[name="billBdt"]'), billBdt, speedKey, signal);
+  await presentType(page, card.locator('[name="billBdt"]'), billBdt, { speedKey, signal, choreography: activeChoreography });
   await card.locator('[name="invoiceDate"]').fill(serviceDate);
   if (diagnosisCode) {
-    await typeHuman(card.locator('[name="diagnosisCode"]'), diagnosisCode, speedKey, signal);
+    await presentType(page, card.locator('[name="diagnosisCode"]'), diagnosisCode, { speedKey, signal, choreography: activeChoreography });
   } else {
     await card.locator('[name="diagnosisCode"]').fill("");
   }
 
-  await pause(speedKey, "beforeActionMs", signal);
   await waitForWriteMemory(signal);
+  await activeChoreography?.setWait(page, {
+    title: "Submitting hospital intake",
+    detail: "Recording signed episode commitment on Hyperledger Fabric",
+  });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-  await card.getByRole("button", { name: "Save intake", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Save intake", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   const body = await resp.json();
   if (!resp.ok() || !body.result?.id) throw new Error(`Save patient intake failed: ${JSON.stringify(body)}`);
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameConfirmation(page, card.locator(".statusSuccess"), card, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
   return body.result;
 }
 
@@ -596,13 +827,22 @@ export async function verifyOrRevokeAssociationUI(
   speedKey = "fast",
   signal,
 ) {
-  await navigateWorkspaceSection(page, "insurer", "customers");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Association Verification",
+    role: "Insurer Administrator",
+    action: decision === "REVOKE" ? "Revoking hospital patient association" : "Verifying hospital episode against member card",
+  });
+  await navigateWorkspaceSection(page, "insurer", "customers", speedKey, signal);
   await recoverSavedWorkflowActionIfPresent(page, ["verifyMedicalAssociation"]);
   const intakeCard = page.locator(".medicalIntakeCard");
   await expectVisible(intakeCard, "Episode association queue");
 
   const apiPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/intake" && r.request().method() === "GET");
-  await intakeCard.getByRole("button", { name: "Refresh episodes", exact: true }).click();
+  await presentClick(page, intakeCard.getByRole("button", { name: "Refresh episodes", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const intakeResp = await apiPromise;
   if (!intakeResp.ok()) throw new Error(`GET /api/medical/intake failed: ${await intakeResp.text()}`);
   const intakeData = await intakeResp.json();
@@ -616,7 +856,7 @@ export async function verifyOrRevokeAssociationUI(
   if (decision === "REVOKE" && targetEp.associationStatus === "VERIFIED") {
     const showVerifiedBtn = intakeCard.getByRole("button", { name: "Show verified", exact: true });
     if (await showVerifiedBtn.isVisible().catch(() => false)) {
-      await showVerifiedBtn.click();
+      await presentClick(page, showVerifiedBtn, { speedKey, signal, choreography: activeChoreography });
     }
   }
 
@@ -626,25 +866,51 @@ export async function verifyOrRevokeAssociationUI(
     .filter({ hasText: targetEp.serviceDate })
     .first();
   await expectVisible(row, `Association row for episode ${episodeId}`);
-  await row.getByRole("button", { name: /^(Resolve association|Review association)$/ }).click();
+  await presentClick(page, row.getByRole("button", { name: /^(Resolve association|Review association)$/ }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   const card = page.locator("#guided-workflow");
   // A customer lookup remounts the form. Don't edit an older episode during the transition.
   await page.waitForFunction(id => document.querySelector('#guided-workflow [name="episodeId"]')?.value === id, episodeId, {timeout: 15000});
-  await smoothScrollIntoView(card, speedKey, signal);
+  await frameElement(page, card, { speedKey, signal, choreography: activeChoreography });
   await card.locator('[name="episodeId"]').fill(episodeId);
   await card.locator('[name="revision"]').fill(String(targetEp.revision));
   await card.locator('[name="beneficiaryId"]').fill(memberId);
-  await typeHuman(card.locator('[name="decisionBasis"]'), decisionBasis, speedKey, signal);
-  await card.locator('[name="associationDecision"]').selectOption(decision);
+  await presentType(page, card.locator('[name="decisionBasis"]'), decisionBasis, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
+  await presentSelect(page, card.locator('[name="associationDecision"]'), decision, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   await waitForWriteMemory(signal);
+  await activeChoreography?.setWait(page, {
+    title: decision === "REVOKE" ? "Revoking association" : "Verifying patient association",
+    detail: "Updating episode linkage on Hyperledger Fabric",
+  });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-  await card.getByRole("button", { name: "Submit verified transaction", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Submit verified transaction", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   const body = await resp.json();
   if (!resp.ok()) throw new Error(`Association ${decision} failed: ${JSON.stringify(body)}`);
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameConfirmation(page, card.locator(".statusSuccess"), card, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
   return { alreadyVerified: false, result: body.result };
 }
 
@@ -654,7 +920,14 @@ export async function prepareAndSubmitClaimUI(
   speedKey = "fast",
   signal,
 ) {
-  await navigateWorkspaceSection(page, "policyholder", "claims");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Medical Claim Submission",
+    role: "Customer",
+    action: expectError
+      ? "Testing waiting-period claim guard against Surgery policy"
+      : "Calculating deductible, share & submitting reimbursement claim",
+  });
+  await navigateWorkspaceSection(page, "policyholder", "claims", speedKey, signal);
   if (!expectError) {
     await recoverSavedWorkflowActionIfPresent(page, ["prepareMedicalClaim", "submitMedicalClaim"]);
   }
@@ -662,27 +935,59 @@ export async function prepareAndSubmitClaimUI(
   await expectVisible(card, "Your medical episodes");
 
   const intakeReq = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/intake" && r.request().method() === "GET");
-  await card.getByRole("button", { name: "Refresh episodes", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Refresh episodes", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const intakeResp = await intakeReq;
   if (!intakeResp.ok()) throw new Error(`Customer /api/medical/intake failed: ${await intakeResp.text()}`);
 
-  await card.getByLabel("Medical policy").selectOption(policyId);
-  await card.getByLabel("Verified episode").selectOption(episodeId);
+  await presentSelect(page, card.getByLabel("Medical policy"), policyId, { speedKey, signal, choreography: activeChoreography });
+  await presentSelect(page, card.getByLabel("Verified episode"), episodeId, { speedKey, signal, choreography: activeChoreography });
 
   const prepBtn = card.getByRole("button", { name: "Prepare claim and calculate reimbursement", exact: true });
   await expectVisible(prepBtn, "Prepare claim button");
-  await prepBtn.click();
 
   if (expectError) {
+    await waitForWriteMemory(signal);
+    await activeChoreography?.setWait(page, { title: "Computing deterministic benefit quote", detail: "Applying deductible, coinsurance & remaining cover" });
+    await presentClick(page, prepBtn, { speedKey, signal, choreography: activeChoreography });
     const errEl = card.getByRole("alert");
     await expectVisible(errEl, "Expected waiting-period or eligibility error", 25_000);
+    await activeChoreography?.clearWait(page);
     const errorText = (await errEl.textContent()) ?? "";
-    await pause(speedKey, "afterQuoteMs", signal);
+    await presentFrameResult(page, errEl, {
+      speedKey,
+      pauseKind: "afterQuoteMs",
+      signal,
+      choreography: activeChoreography,
+    });
     return { rejectedAsExpected: true, errorText };
+  }
+
+  const { resp: prepResp, body: prepBody } = await submitWorkflowWithMemoryGuard(page, {
+    operation: "prepareMedicalClaim",
+    signal,
+    submitAttemptFn: async () => {
+      await activeChoreography?.setWait(page, { title: "Computing deterministic benefit quote", detail: "Applying deductible, coinsurance & remaining cover" });
+      const reqPromise = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST",
+      );
+      await presentClick(page, prepBtn, { speedKey, signal, choreography: activeChoreography });
+      const resp = await reqPromise;
+      const body = await resp.json().catch(() => ({}));
+      return { resp, body };
+    },
+  });
+  if (!prepResp.ok()) {
+    await activeChoreography?.clearWait(page);
+    throw new Error(`Prepare medical claim failed (${prepResp.status()}): ${JSON.stringify(prepBody)}`);
   }
 
   const panel = card.locator(".reimbursementPanel");
   await expectVisible(panel, "Reimbursement statement panel", 30_000);
+  await activeChoreography?.clearWait(page);
   if (expectedPayableBdt) {
     const payableEl = panel.locator("strong").filter({ hasText: /^Payable\b/i }).first();
     const statementText = (await payableEl.isVisible().catch(() => false))
@@ -690,15 +995,37 @@ export async function prepareAndSubmitClaimUI(
       : await panel.innerText();
     verifyPayableStatementAmount(statementText, expectedPayableBdt);
   }
-  await pause(speedKey, "afterQuoteMs", signal);
+  await presentFrameResult(page, panel, {
+    speedKey,
+    pauseKind: "afterQuoteMs",
+    signal,
+    choreography: activeChoreography,
+  });
 
-  await waitForWriteMemory(signal);
-  const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-  await panel.getByRole("button", { name: "Accept statement and submit claim", exact: true }).click();
-  const resp = await respPromise;
-  const body = await resp.json();
+  const { resp, body } = await submitWorkflowWithMemoryGuard(page, {
+    operation: "submitMedicalClaim",
+    signal,
+    submitAttemptFn: async () => {
+      await activeChoreography?.setWait(page, { title: "Submitting medical claim", detail: "Reserving benefit amount on Fabric ledger" });
+      const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
+      await presentClick(page, panel.getByRole("button", { name: "Accept statement and submit claim", exact: true }), {
+        speedKey,
+        signal,
+        choreography: activeChoreography,
+      });
+      const resp = await respPromise;
+      const body = await resp.json().catch(() => ({}));
+      return { resp, body };
+    },
+  });
+  await activeChoreography?.clearWait(page);
   if (!resp.ok() || !body.result?.id) throw new Error(`Submit medical claim failed: ${JSON.stringify(body)}`);
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameConfirmation(page, card.locator(".statusSuccess"), card, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
   return body.result;
 }
 
@@ -708,12 +1035,18 @@ export async function uploadEncryptedEvidenceUI(
   speedKey = "fast",
   signal,
 ) {
-  await navigateWorkspaceSection(page, "policyholder", "documents");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Encrypted Evidence",
+    role: "Customer",
+    action: "Encrypting medical invoice in browser (AES-256-GCM)",
+  });
+  await navigateWorkspaceSection(page, "policyholder", "documents", speedKey, signal);
   const card = page.locator(".evidenceUploadCard");
   await expectVisible(card, "Encrypt and upload card");
+  await frameElement(page, card, { speedKey, signal, choreography: activeChoreography });
 
-  await typeHuman(card.getByLabel("Claim ID", { exact: true }), claimId, speedKey, signal);
-  await typeHuman(card.getByLabel("Evidence ID", { exact: true }), evidenceId, speedKey, signal);
+  await presentType(page, card.getByLabel("Claim ID", { exact: true }), claimId, { speedKey, signal, choreography: activeChoreography });
+  await presentType(page, card.getByLabel("Evidence ID", { exact: true }), evidenceId, { speedKey, signal, choreography: activeChoreography });
   await card.getByLabel("Document type", { exact: true }).fill(documentType);
 
   const fileBytes = readFileSync(pdfPath);
@@ -725,13 +1058,34 @@ export async function uploadEncryptedEvidenceUI(
 
   await card.getByLabel("Evidence passphrase", { exact: true }).fill(passphrase);
   await card.getByLabel("Confirm passphrase", { exact: true }).fill(passphrase);
-  await card.getByRole("button", { name: "Encrypt in browser", exact: true }).click();
-  await expectVisible(card.getByText("Ciphertext ready", { exact: true }), "Ciphertext ready", 30_000);
+  await presentClick(page, card.getByRole("button", { name: "Encrypt in browser", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
+  const cipherReadyEl = card.getByText("Ciphertext ready", { exact: true });
+  await presentFrameResult(page, cipherReadyEl, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
 
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Encrypted Evidence",
+    role: "Customer",
+    action: "Storing ciphertext & anchoring SHA-256 commitment on Fabric",
+  });
   await waitForWriteMemory(signal);
+  await activeChoreography?.setWait(page, { title: "Uploading encrypted evidence", detail: "Writing content hash reference to claim version" });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/evidence" && r.request().method() === "POST");
-  await card.getByRole("button", { name: "Store ciphertext and record reference", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Store ciphertext and record reference", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   const body = await resp.json();
   if (!resp.ok() || resp.status() === 202 || body.status === "PENDING_RECONCILIATION") {
     throw new Error(
@@ -741,8 +1095,11 @@ export async function uploadEncryptedEvidenceUI(
   if (!body.result?.id || body.result.id !== evidenceId) {
     throw new Error(`Store ciphertext returned unexpected evidence reference result: ${JSON.stringify(body)}`);
   }
-  await expectVisible(card.getByText("Ciphertext is linked to the current claim version on the ledger."), "Upload success notice");
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameResult(
+    page,
+    card.getByText("Ciphertext is linked to the current claim version on the ledger."),
+    { speedKey, pauseKind: "afterActionMs", signal, choreography: activeChoreography },
+  );
   return body.result;
 }
 
@@ -752,44 +1109,99 @@ export async function retrieveDecryptAndOcrUI(
   speedKey = "fast",
   signal,
 ) {
-  await navigateWorkspaceSection(page, "policyholder", "documents");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Decryption & Local OCR",
+    role: "Customer",
+    action: "Retrieving ciphertext & decrypting original PDF locally",
+  });
+  await navigateWorkspaceSection(page, "policyholder", "documents", speedKey, signal);
   const card = page.locator(".evidenceRetrieveCard");
   await expectVisible(card, "Retrieve evidence card");
+  await frameElement(page, card, { speedKey, signal, choreography: activeChoreography });
 
-  await card.getByLabel("Evidence ID", { exact: true }).fill(evidenceId);
+  await presentType(page, card.getByLabel("Evidence ID", { exact: true }), evidenceId, {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   await card.getByLabel("Evidence passphrase", { exact: true }).fill(passphrase);
 
   const retPromise = page.waitForResponse(
     (r) => new URL(r.url()).pathname === `/api/evidence/${encodeURIComponent(evidenceId)}` && r.request().method() === "POST",
   );
-  await card.getByRole("button", { name: "Retrieve and decrypt", exact: true }).click();
+  await presentClick(page, card.getByRole("button", { name: "Retrieve and decrypt", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const retResp = await retPromise;
   if (!retResp.ok()) throw new Error(`Evidence retrieve failed: ${await retResp.text()}`);
-  await expectVisible(card.getByRole("link", { name: "Download verified plaintext", exact: true }), "Decrypted link");
+  await presentFrameResult(page, card.getByRole("link", { name: "Download verified plaintext", exact: true }), {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
 
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Decryption & Local OCR",
+    role: "Customer",
+    action: "Running local browser Tesseract OCR on decrypted invoice",
+  });
   const ocrPanel = card.locator(".ocrPanel");
   await expectVisible(ocrPanel, "Medical OCR panel");
-  await smoothScrollIntoView(ocrPanel, speedKey, signal);
-  await ocrPanel.getByRole("button", { name: "Extract invoice fields", exact: true }).click();
+  await frameElement(page, ocrPanel, { speedKey, signal, choreography: activeChoreography });
+  await activeChoreography?.setWait(page, {
+    title: "Browser OCR in progress",
+    detail: "Rendering invoice page via PDF.js and running Tesseract locally",
+  });
+  await presentClick(page, ocrPanel.getByRole("button", { name: "Extract invoice fields", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
 
   await expectVisible(ocrPanel.getByLabel("Invoice number", { exact: true }), "Extracted Invoice number", 120_000);
+  await activeChoreography?.clearWait(page);
   const extracted = {
     invoiceNumber: await ocrPanel.getByLabel("Invoice number", { exact: true }).inputValue(),
     serviceDate: await ocrPanel.getByLabel("Documented service date", { exact: true }).inputValue(),
     totalBdt: await ocrPanel.getByLabel("Invoice total in BDT", { exact: true }).inputValue(),
     hospital: await ocrPanel.getByLabel("Hospital on receipt", { exact: true }).inputValue(),
   };
-  await pause(speedKey, "afterOcrMs", signal);
+
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Decryption & Local OCR",
+    role: "Customer",
+    action: "Comparing invoice preview with extracted OCR fields & confidence",
+  });
+  await presentFrameResult(page, ocrPanel, {
+    speedKey,
+    pauseKind: "afterOcrMs",
+    signal,
+    choreography: activeChoreography,
+  });
 
   const dlPromise = page.waitForEvent("download", { timeout: 60_000 });
   const recPromise = page.waitForResponse(
     (r) => new URL(r.url()).pathname === "/api/medical/review" && r.request().method() === "POST",
   );
-  await ocrPanel.getByRole("button", { name: "Confirm fields and download private receipt", exact: true }).click();
+  await presentClick(page, ocrPanel.getByRole("button", { name: "Confirm fields and download private receipt", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const [download, recResp] = await Promise.all([dlPromise, recPromise]);
   if (!recResp.ok()) throw new Error(`Record OCR failed: ${await recResp.text()}`);
   const receiptPath = path.join(downloadDir, download.suggestedFilename());
   await download.saveAs(receiptPath);
+
+  await presentFrameConfirmation(page, ocrPanel.getByRole("status"), ocrPanel, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
 
   let totalMatches = !expectFields;
   if (expectFields) {
@@ -814,10 +1226,10 @@ export async function retrieveDecryptAndOcrUI(
   };
 }
 
-export async function loadMedicalCaseUI(page, section, claimId, speedKey = "fast", signal) {
+export async function loadMedicalCaseUI(page, section, claimId, speedKey = "fast", signal, { skipScroll = false } = {}) {
   throwIfAborted(signal);
   const workspace = section === "reviews" ? "auditor" : new URL(page.url()).pathname.split("/")[2];
-  await navigateWorkspaceSection(page, workspace, section);
+  await navigateWorkspaceSection(page, workspace, section, skipScroll ? "fast" : speedKey, signal);
   const reviewCard = page.locator("#medical-review");
   await expectVisible(reviewCard, "Medical review card");
 
@@ -829,8 +1241,12 @@ export async function loadMedicalCaseUI(page, section, claimId, speedKey = "fast
   const respPromise = page.waitForResponse(
     (r) => new URL(r.url()).pathname === "/api/medical/review" && r.request().method() === "GET",
   );
-  await smoothScrollIntoView(reviewCard, speedKey, signal);
-  await loadBtn.click();
+  if (!skipScroll) {
+    await frameElement(page, reviewCard, { speedKey, signal, choreography: activeChoreography });
+    await presentClick(page, loadBtn, { speedKey, signal, choreography: activeChoreography, skipScroll: true });
+  } else {
+    await loadBtn.click();
+  }
   const resp = await respPromise;
   const body = await resp.json();
   if (!resp.ok()) throw new Error(`Load medical case failed (${resp.status()}): ${JSON.stringify(body)}`);
@@ -839,28 +1255,48 @@ export async function loadMedicalCaseUI(page, section, claimId, speedKey = "fast
 }
 
 export async function confirmReceiptDetailsUI(page, { claimId, evidenceId, invoiceNumber, billBdt }, speedKey = "fast", signal) {
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Confirm Receipt",
+    role: "Customer",
+    action: "Attesting receipt invoice number & billed total for Oracle check",
+  });
   await loadMedicalCaseUI(page, "claims", claimId, speedKey, signal);
   const panel = page.locator("section.receiptConfirmationPanel");
   await expectVisible(panel, "Confirm receipt details panel");
-  await smoothScrollIntoView(panel, speedKey, signal);
+  await frameElement(page, panel, { speedKey, signal, choreography: activeChoreography });
 
-  await panel.locator('select[name="evidenceId"]').selectOption(evidenceId);
-  await typeHuman(panel.locator('input[name="invoiceNumber"]'), invoiceNumber, speedKey, signal);
-  await typeHuman(panel.locator('input[name="amountBdt"]'), billBdt, speedKey, signal);
+  await presentSelect(page, panel.locator('select[name="evidenceId"]'), evidenceId, { speedKey, signal, choreography: activeChoreography });
+  await presentType(page, panel.locator('input[name="invoiceNumber"]'), invoiceNumber, { speedKey, signal, choreography: activeChoreography });
+  await presentType(page, panel.locator('input[name="amountBdt"]'), billBdt, { speedKey, signal, choreography: activeChoreography });
 
   await waitForWriteMemory(signal);
+  await activeChoreography?.setWait(page, { title: "Submitting receipt attestation", detail: "Recording claimant receipt facts in private data" });
   const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/medical/review" && r.request().method() === "POST");
-  await panel.getByRole("button", { name: "Confirm receipt details", exact: true }).click();
+  await presentClick(page, panel.getByRole("button", { name: "Confirm receipt details", exact: true }), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const resp = await respPromise;
+  await activeChoreography?.clearWait(page);
   const body = await resp.json();
   if (!resp.ok()) throw new Error(`Confirm receipt details failed: ${JSON.stringify(body)}`);
-  await expectVisible(page.locator("#medical-review").getByText("Action confirmed.", { exact: true }), "Receipt confirmed");
-  await pause(speedKey, "afterActionMs", signal);
+  await presentFrameResult(page, page.locator("#medical-review").getByText("Action confirmed.", { exact: true }), {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
   return body.result;
 }
 
 export async function startClaimProcessingUI(page, claimId, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "insurer", "claims");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Oracle Verification",
+    role: "Insurer Administrator",
+    action: "Dispatching claim to 3 independent E4 Oracle nodes",
+  });
+  await navigateWorkspaceSection(page, "insurer", "claims", speedKey, signal);
   const { resp, body } = await submitWorkflowWithMemoryGuard(page, {
     operation: "startClaimProcessing",
     signal,
@@ -869,15 +1305,24 @@ export async function startClaimProcessingUI(page, claimId, speedKey = "fast", s
       await expectVisible(card, "Insurer Claim actions card");
       const selector = card.getByLabel("Workflow action");
       if ((await selector.count()) && (await selector.inputValue()) !== "startClaimProcessing") {
-        await selector.selectOption("startClaimProcessing");
+        await presentSelect(page, selector, "startClaimProcessing", { speedKey, signal, choreography: activeChoreography });
       }
-      await typeHuman(card.locator('[name="claimId"]'), claimId, speedKey, signal);
+      await presentType(page, card.locator('[name="claimId"]'), claimId, { speedKey, signal, choreography: activeChoreography });
+      await activeChoreography?.setWait(page, {
+        title: "Opening Oracle consensus round",
+        detail: "Publishing V3 verification request to oracle1, oracle2, oracle3",
+      });
       const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-      await card.getByRole("button", { name: "Submit verified transaction", exact: true }).click();
+      await presentClick(page, card.getByRole("button", { name: "Submit verified transaction", exact: true }), {
+        speedKey,
+        signal,
+        choreography: activeChoreography,
+      });
       const r = await respPromise;
       return { resp: r, body: await r.json() };
     },
   });
+  await activeChoreography?.clearWait(page);
   if (!resp.ok()) throw new Error(`Start claim processing failed: ${JSON.stringify(body)}`);
   await pause(speedKey, "afterActionMs", signal);
   return body.result;
@@ -891,15 +1336,44 @@ export async function pollCaseUntilUI(
   { label = "oracle condition", timeoutMs = 120_000, intervalMs = 4_000, speedKey = "fast", signal } = {},
 ) {
   const started = Date.now();
+  let firstPoll = true;
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Oracle Verification",
+    role: "Insurer Administrator",
+    action: `Monitoring ${label}`,
+    progress: "Phase · Oracle Consensus",
+  });
   while (Date.now() - started < timeoutMs) {
     throwIfAborted(signal);
-    const view = await loadMedicalCaseUI(page, section, claimId, "fast", signal);
+    const view = await loadMedicalCaseUI(page, section, claimId, firstPoll ? speedKey : "fast", signal, {
+      skipScroll: !firstPoll,
+    });
+    if (firstPoll) {
+      firstPoll = false;
+      await frameElement(page, page.locator("#medical-review"), {
+        speedKey: "fast",
+        signal,
+        choreography: activeChoreography,
+      });
+    }
     if (predicate(view)) {
-      await pause(speedKey, "afterOracleDecisionMs", signal);
+      await activeChoreography?.clearWait(page);
+      await presentFrameResult(page, page.locator("#medical-review"), {
+        speedKey,
+        pauseKind: "afterOracleDecisionMs",
+        signal,
+        choreography: activeChoreography,
+      });
       return view;
     }
+    await activeChoreography?.setWait(page, {
+      title: "Oracle verification in progress",
+      detail: formatOracleWaitDetail(view.oracle),
+      startedAtMs: started,
+    });
     await sleepAbortable(intervalMs, signal);
   }
+  await activeChoreography?.clearWait(page);
   throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for ${label} on ${claimId}.`);
 }
 
@@ -951,27 +1425,48 @@ export async function ensureOracleRound1CompleteUI(
 }
 
 export async function confirmPatientPaymentUI(page, { claimId, claimVersion = 1 }, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "bank", "payouts");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Bank S-D Attestation",
+    role: "Bangladesh Commercial Bank",
+    action: "Publishing independent Bank S-D patient payment confirmation",
+  });
+  await navigateWorkspaceSection(page, "bank", "payouts", speedKey, signal);
   const { resp, body } = await submitWorkflowWithMemoryGuard(page, {
     operation: "confirmPatientPayment",
     signal,
     submitAttemptFn: async () => {
       const card = page.locator("#guided-workflow");
       await expectVisible(card, "Bank Payout instruction card");
+      await frameElement(page, card, { speedKey, signal, choreography: activeChoreography });
       const selector = card.getByLabel("Workflow action");
       if ((await selector.count()) && (await selector.inputValue()) !== "confirmPatientPayment") {
-        await selector.selectOption("confirmPatientPayment");
+        await presentSelect(page, selector, "confirmPatientPayment", { speedKey, signal, choreography: activeChoreography });
       }
-      await typeHuman(card.locator('[name="claimId"]'), claimId, speedKey, signal);
+      await presentType(page, card.locator('[name="claimId"]'), claimId, { speedKey, signal, choreography: activeChoreography });
       await card.locator('[name="claimVersion"]').fill(String(claimVersion));
+      await activeChoreography?.setWait(page, {
+        title: "Signing Bank S-D attestation",
+        detail: "Recording independent patient payment proof for Oracle Round 2",
+      });
       const respPromise = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-      await card.getByRole("button", { name: "Submit bank instruction", exact: true }).click();
+      await presentClick(page, card.getByRole("button", { name: "Submit bank instruction", exact: true }), {
+        speedKey,
+        signal,
+        choreography: activeChoreography,
+      });
       const r = await respPromise;
       return { resp: r, body: await r.json() };
     },
   });
+  await activeChoreography?.clearWait(page);
   if (!resp.ok()) throw new Error(`Confirm patient payment failed: ${JSON.stringify(body)}`);
-  await pause(speedKey, "afterActionMs", signal);
+  const wf = page.locator("#guided-workflow");
+  await presentFrameConfirmation(page, wf.locator(".statusSuccess"), wf, {
+    speedKey,
+    pauseKind: "afterActionMs",
+    signal,
+    choreography: activeChoreography,
+  });
   return body.result;
 }
 
@@ -1057,29 +1552,48 @@ export async function authorizeAndConfirmSettlementUI(
   }
 
   if (view.claim.status === "APPROVED" && !settlementId) {
+    await activeChoreography?.setStage(insurerPage, {
+      scenario: activeChoreography?.stage?.scenario || "Claim Settlement",
+      role: "Insurer Administrator",
+      action: "Looking up settlement accounts & authorizing payout certificate",
+    });
     const { resp: authResp, body: authBody } = await submitWorkflowWithMemoryGuard(insurerPage, {
       operation: "authorizeSettlement",
       signal,
       submitAttemptFn: async () => {
         const wf = insurerPage.locator("#guided-workflow");
+        await frameElement(insurerPage, wf, { speedKey: speed, signal, choreography: activeChoreography });
         const selector = wf.getByLabel("Workflow action");
         if ((await selector.count()) && (await selector.inputValue()) !== "authorizeSettlement") {
-          await selector.selectOption("authorizeSettlement");
+          await presentSelect(insurerPage, selector, "authorizeSettlement", { speedKey: speed, signal, choreography: activeChoreography });
         }
         await wf.locator('[name="claimId"]').fill(claimId);
         settlementId = (await wf.locator('[name="settlementId"]').inputValue()).trim();
         const acctReq = insurerPage.waitForResponse((r) => new URL(r.url()).pathname === "/api/insurer/settlement-accounts");
-        await wf.getByRole("button", { name: "Find payout accounts", exact: true }).click();
+        await presentClick(insurerPage, wf.getByRole("button", { name: "Find payout accounts", exact: true }), {
+          speedKey: speed,
+          signal,
+          choreography: activeChoreography,
+        });
         const acctResp = await acctReq;
         if (!acctResp.ok()) throw new Error(`Find payout accounts failed: ${await acctResp.text()}`);
         await pause(speed, "afterActionMs", signal);
 
+        await activeChoreography?.setWait(insurerPage, {
+          title: "Authorizing payout settlement",
+          detail: "Issuing Insurer-Bank settlement authorization on Fabric",
+        });
         const authReq = insurerPage.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-        await wf.getByRole("button", { name: "Submit verified transaction", exact: true }).click();
+        await presentClick(insurerPage, wf.getByRole("button", { name: "Submit verified transaction", exact: true }), {
+          speedKey: speed,
+          signal,
+          choreography: activeChoreography,
+        });
         const r = await authReq;
         return { resp: r, body: await r.json() };
       },
     });
+    await activeChoreography?.clearWait(insurerPage);
     if (!authResp.ok()) throw new Error(`Authorize settlement failed: ${JSON.stringify(authBody)}`);
     settlementId = authBody.result?.id ?? settlementId;
 
@@ -1090,7 +1604,12 @@ export async function authorizeAndConfirmSettlementUI(
         `Authoritative check after authorizeSettlement failed for ${claimId}: status=${view.claim.status}, settlementId=${settlementId}`,
       );
     }
-    await pause(speed, "afterCertificateMs", signal);
+    await presentFrameResult(insurerPage, insurerPage.locator("#medical-review"), {
+      speedKey: speed,
+      pauseKind: "afterCertificateMs",
+      signal,
+      choreography: activeChoreography,
+    });
   }
 
   // 2. Bank confirms settlement (strict reconciliation + fail-safe HTTP check)
@@ -1105,7 +1624,12 @@ export async function authorizeAndConfirmSettlementUI(
       expectedIdentity: STAFF_ACCOUNTS.bank.displayName,
       authenticateFn: (p) => signInStaffUI(p, "bank", speed, signal),
     });
-    await navigateWorkspaceSection(bankPage, "bank", "payouts");
+    await activeChoreography?.setStage(bankPage, {
+      scenario: activeChoreography?.stage?.scenario || "Claim Settlement",
+      role: "Bangladesh Commercial Bank",
+      action: "Executing insurer-to-customer settlement payout transfer",
+    });
+    await navigateWorkspaceSection(bankPage, "bank", "payouts", speed, signal);
 
     await browser.closeContext?.("insurer");
     const bankRecovery = await readBrowserRecoveryState(bankPage);
@@ -1132,18 +1656,32 @@ export async function authorizeAndConfirmSettlementUI(
         signal,
         submitAttemptFn: async () => {
           const wf = bankPage.locator("#guided-workflow");
+          await frameElement(bankPage, wf, { speedKey: speed, signal, choreography: activeChoreography });
           const selector = wf.getByLabel("Workflow action");
           if ((await selector.count()) && (await selector.inputValue()) !== "confirmSettlement") {
-            await selector.selectOption("confirmSettlement");
+            await presentSelect(bankPage, selector, "confirmSettlement", { speedKey: speed, signal, choreography: activeChoreography });
           }
           await wf.locator('[name="settlementId"]').fill(settlementId);
-          await typeHuman(wf.locator('[name="bankReferenceText"]'), bankReference, speed, signal);
+          await presentType(bankPage, wf.locator('[name="bankReferenceText"]'), bankReference, {
+            speedKey: speed,
+            signal,
+            choreography: activeChoreography,
+          });
+          await activeChoreography?.setWait(bankPage, {
+            title: "Confirming bank payout transfer",
+            detail: "Co-endorsing settlement confirmation across BankMSP & InsurerMSP",
+          });
           const confirmReq = bankPage.waitForResponse((r) => new URL(r.url()).pathname === "/api/workflows" && r.request().method() === "POST");
-          await wf.getByRole("button", { name: "Submit bank instruction", exact: true }).click();
+          await presentClick(bankPage, wf.getByRole("button", { name: "Submit bank instruction", exact: true }), {
+            speedKey: speed,
+            signal,
+            choreography: activeChoreography,
+          });
           const r = await confirmReq;
           return { resp: r, body: await r.json() };
         },
       });
+      await activeChoreography?.clearWait(bankPage);
       if (!confirmResp.ok()) throw new Error(`Confirm settlement failed: ${JSON.stringify(confirmBody)}`);
       if (confirmBody.result?.status !== "CONFIRMED") {
         throw new Error(
@@ -1154,7 +1692,13 @@ export async function authorizeAndConfirmSettlementUI(
       if (verifyBankTl.payout?.status !== "CONFIRMED") {
         throw new Error(`Authoritative bank timeline readback is "${verifyBankTl.payout?.status}", expected CONFIRMED.`);
       }
-      await pause(speed, "afterSettlementMs", signal);
+      const bankWf = bankPage.locator("#guided-workflow");
+      await presentFrameConfirmation(bankPage, bankWf.locator(".statusSuccess"), bankWf, {
+        speedKey: speed,
+        pauseKind: "afterSettlementMs",
+        signal,
+        choreography: activeChoreography,
+      });
       await evidence.captureScreenshot(bankPage, segmentId, `${screenshotPrefix}-bank-confirmed`);
     }
   }
@@ -1181,11 +1725,21 @@ export async function authorizeAndConfirmSettlementUI(
           signal,
         }),
     });
+    await activeChoreography?.setStage(custPage, {
+      scenario: activeChoreography?.stage?.scenario || "Claim Settlement",
+      role: `Customer (${custInfo.fullName})`,
+      action: "Inspecting final SETTLED payout confirmation & bank timeline",
+    });
     const finalView = await loadMedicalCaseUI(custPage, "claims", claimId, speed, signal);
     if (finalView.claim.status !== "SETTLED") {
       throw new Error(`Expected claim ${claimId} to be SETTLED on Customer view, got ${finalView.claim.status}`);
     }
-    await pause(speed, "afterSettlementMs", signal);
+    await presentFrameResult(custPage, custPage.locator("#medical-review"), {
+      speedKey: speed,
+      pauseKind: "afterSettlementMs",
+      signal,
+      choreography: activeChoreography,
+    });
     await evidence.captureScreenshot(custPage, segmentId, `${screenshotPrefix}-customer-settled`);
   }
 
@@ -1193,14 +1747,23 @@ export async function authorizeAndConfirmSettlementUI(
 }
 
 export async function exportClaimDossierUI(page, claimId, outPath, speedKey = "fast", signal) {
-  await navigateWorkspaceSection(page, "insurer", "claims");
+  await activeChoreography?.setStage(page, {
+    scenario: activeChoreography?.stage?.scenario || "Audit Dossier",
+    role: "Insurer Administrator",
+    action: "Exporting cryptographic audit dossier JSON",
+  });
+  await navigateWorkspaceSection(page, "insurer", "claims", speedKey, signal);
   const exportCard = page.locator("article.evidenceCard").filter({ hasText: "Export claim dossier" });
   await expectVisible(exportCard, "Export claim dossier card");
-  await smoothScrollIntoView(exportCard, speedKey, signal);
+  await frameElement(page, exportCard, { speedKey, signal, choreography: activeChoreography });
   await exportCard.getByLabel("Claim ID", { exact: true }).fill(claimId);
 
   const dlPromise = page.waitForEvent("download", { timeout: 60_000 });
-  await exportCard.getByRole("button", { name: "Download audit JSON" }).or(exportCard.getByRole("link", { name: "Download audit JSON" })).click();
+  await presentClick(page, exportCard.getByRole("button", { name: "Download audit JSON" }).or(exportCard.getByRole("link", { name: "Download audit JSON" })), {
+    speedKey,
+    signal,
+    choreography: activeChoreography,
+  });
   const download = await dlPromise;
   await download.saveAs(outPath);
   return outPath;
@@ -1299,21 +1862,34 @@ export async function runSealedAuditorPanelUI(
           expectedIdentity: STAFF_ACCOUNTS[unassignedKey].displayName,
           authenticateFn: (p) => signInStaffUI(p, unassignedKey, speed, signal),
         });
-        await navigateWorkspaceSection(uPage, "auditor", "evidence");
+        await activeChoreography?.setStage(uPage, {
+          scenario: activeChoreography?.stage?.scenario || "Role-Based Access Control",
+          role: `${STAFF_ACCOUNTS[unassignedKey].displayName} (Unassigned)`,
+          action: "Demonstrating strict access denial for non-panel auditor",
+        });
+        await navigateWorkspaceSection(uPage, "auditor", "evidence", speed, signal);
         const ret = uPage.locator(".evidenceRetrieveCard");
         const targetEv = view.documents[view.documents.length - 1].id;
-        await ret.getByLabel("Evidence ID", { exact: true }).fill(targetEv);
+        await presentType(uPage, ret.getByLabel("Evidence ID", { exact: true }), targetEv, { speedKey: speed, signal, choreography: activeChoreography });
         await ret.getByLabel("Evidence passphrase", { exact: true }).fill(passphraseByEvidenceId[targetEv] || defaultPassphrase);
         const failReq = uPage.waitForResponse(
           (r) => new URL(r.url()).pathname === `/api/evidence/${encodeURIComponent(targetEv)}` && r.request().method() === "POST",
         );
-        await ret.getByRole("button", { name: "Retrieve and decrypt", exact: true }).click();
+        await presentClick(uPage, ret.getByRole("button", { name: "Retrieve and decrypt", exact: true }), {
+          speedKey: speed,
+          signal,
+          choreography: activeChoreography,
+        });
         const failResp = await failReq;
         if (failResp.status() !== 403) {
           throw new Error(`Expected HTTP 403 access refusal for unassigned auditor ${unassignedKey}, got ${failResp.status()}`);
         }
-        await expectVisible(ret.getByRole("alert"), "Unassigned auditor refusal alert");
-        await pause(speed, "afterRoleDenialMs", signal);
+        await presentFrameResult(uPage, ret.getByRole("alert"), {
+          speedKey: speed,
+          pauseKind: "afterRoleDenialMs",
+          signal,
+          choreography: activeChoreography,
+        });
         await evidence.captureScreenshot(uPage, segmentId, "unassigned-auditor-denied");
         await browser.closeContext(unassignedKey);
       }
@@ -1321,7 +1897,7 @@ export async function runSealedAuditorPanelUI(
 
     // 4 assigned auditors acknowledge + retrieve & decrypt every required doc + confirm readiness
     if (view.review?.status === "PREPARING") {
-      for (const subjectId of assigned) {
+      for (const [audIdx, subjectId] of assigned.entries()) {
         throwIfAborted(signal);
         const aKey = auditorRoleKeyFromSubjectId(subjectId);
         const prepSpeed = resolveSpeed(speed, view.review?.prepareBy);
@@ -1329,6 +1905,12 @@ export async function runSealedAuditorPanelUI(
           expectedWorkspace: "auditor",
           expectedIdentity: STAFF_ACCOUNTS[aKey].displayName,
           authenticateFn: (p) => signInStaffUI(p, aKey, prepSpeed, signal),
+        });
+        await activeChoreography?.setStage(aPage, {
+          scenario: activeChoreography?.stage?.scenario || "Auditor Panel Preparation",
+          role: STAFF_ACCOUNTS[aKey].displayName,
+          action: "Acknowledging panel disclosures & verifying encrypted evidence",
+          progress: `Reviewer ${audIdx + 1} of ${assigned.length}`,
         });
         let aView = await loadMedicalCaseUI(aPage, "reviews", claimId, prepSpeed, signal);
         const reviewCard = aPage.locator("#medical-review");
@@ -1406,7 +1988,7 @@ export async function runSealedAuditorPanelUI(
 
     // Sealed Commit Phase (pre-commit atomic CryptoVault persistence before network commit!)
     if (view.review?.status === "OPEN") {
-      for (const subjectId of assigned) {
+      for (const [audIdx, subjectId] of assigned.entries()) {
         throwIfAborted(signal);
         const aKey = auditorRoleKeyFromSubjectId(subjectId);
         const commitSpeed = resolveSpeed(speed, view.review?.commitDeadline);
@@ -1415,13 +1997,19 @@ export async function runSealedAuditorPanelUI(
           expectedIdentity: STAFF_ACCOUNTS[aKey].displayName,
           authenticateFn: (p) => signInStaffUI(p, aKey, commitSpeed, signal),
         });
+        await activeChoreography?.setStage(aPage, {
+          scenario: activeChoreography?.stage?.scenario || "Sealed Auditor Panel",
+          role: STAFF_ACCOUNTS[aKey].displayName,
+          action: "Committing sealed cryptographic ballot (salt + SHA-256)",
+          progress: `Commit ${audIdx + 1} of ${assigned.length}`,
+        });
         const aView = await loadMedicalCaseUI(aPage, "reviews", claimId, commitSpeed, signal);
         if (aView.review?.status !== "OPEN" || aView.viewerCommitment || aView.viewerHasVoted) {
           continue;
         }
         const reviewCard = aPage.locator("#medical-review");
         await reviewCard.getByLabel("Decision reason").selectOption(reasonCode);
-        await typeHuman(reviewCard.getByLabel("Decision notes"), notes, commitSpeed, signal);
+        await reviewCard.getByLabel("Decision notes").fill(notes);
 
         const viewerSubject = aView.viewerSubjectId || subjectId;
         const ballotKey = sealedBallotStorageKey(viewerSubject, aView.review.id, aView.review.round);
@@ -1459,13 +2047,20 @@ export async function runSealedAuditorPanelUI(
       }
 
       // Sealed Reveal Phase (hydrate from CryptoVault if needed; stop once quorum decides!)
-      for (const subjectId of assigned) {
+      for (const [audIdx, subjectId] of assigned.entries()) {
         throwIfAborted(signal);
         const aKey = auditorRoleKeyFromSubjectId(subjectId);
+        const revealSpeed = resolveSpeed(speed, view.review?.revealDeadline);
         const aPage = await browser.getRolePage(aKey, {
           expectedWorkspace: "auditor",
           expectedIdentity: STAFF_ACCOUNTS[aKey].displayName,
-          authenticateFn: (p) => signInStaffUI(p, aKey, "fast", signal),
+          authenticateFn: (p) => signInStaffUI(p, aKey, revealSpeed, signal),
+        });
+        await activeChoreography?.setStage(aPage, {
+          scenario: activeChoreography?.stage?.scenario || "Sealed Auditor Panel",
+          role: STAFF_ACCOUNTS[aKey].displayName,
+          action: "Revealing sealed ballot to tally 4-of-6 governance verdict",
+          progress: `Reveal ${audIdx + 1} of ${assigned.length}`,
         });
         const aView = await loadMedicalCaseUI(aPage, "reviews", claimId, "fast", signal);
         if (["APPROVED", "REJECTED"].includes(aView.review?.status ?? "")) {
@@ -1501,7 +2096,12 @@ export async function runSealedAuditorPanelUI(
 
     const iCheckPage = await browser.getRolePage("insurer", { expectedWorkspace: "insurer", authenticateFn: p => signInStaffUI(p, "insurer", "fast", signal) });
     const finalView = await loadMedicalCaseUI(iCheckPage, "claims", claimId, speed, signal);
-    await pause(speed, "afterCertificateMs", signal);
+    await presentFrameResult(iCheckPage, iCheckPage.locator("#medical-review"), {
+      speedKey: speed,
+      pauseKind: "afterCertificateMs",
+      signal,
+      choreography: activeChoreography,
+    });
     await evidence.captureScreenshot(iCheckPage, segmentId, `panel-${finalView.review?.status?.toLowerCase() ?? "done"}`);
     if (targetOutcome === "APPROVE" && finalView.review?.status !== "APPROVED") {
       throw new Error(`Expected panel APPROVED for ${claimId}, got ${finalView.review?.status}`);
@@ -1649,6 +2249,9 @@ export async function runCommonStageAUI(
   { customerKey, skipVerifyAssociation = false, runOcrDemo = false, segmentId },
 ) {
   const { browser, checkpoint, evidence, speed, signal } = ctx;
+  const effectiveSpeed = activeChoreography
+    ? activeChoreography.resolveInteractionSpeed(speed, { workflowKey: "stageA" })
+    : speed;
   const cust = ctx.plan.customers[customerKey] ?? checkpoint.state.customers[customerKey];
   const savedCust = checkpoint.state.customers[customerKey] ?? cust;
   const memberId = savedCust?.memberId;
@@ -1732,7 +2335,7 @@ export async function runCommonStageAUI(
           billBdt: scenario.hospitalBillBdt,
           diagnosisCode: scenario.diagnosis,
         },
-        speed,
+        effectiveSpeed,
         signal,
       );
       if (savedEp.id !== expectedEpisodeId) {
@@ -1785,7 +2388,7 @@ export async function runCommonStageAUI(
             ? "Already verified association reused cleanly"
             : `Verified CMH intake ${scenario.invoiceNumber} against ${memberId}`,
         },
-        speed,
+        effectiveSpeed,
         signal,
       );
       insurerIntake = await readMedicalIntakeStrict(insurerPage);
@@ -1862,7 +2465,7 @@ export async function runCommonStageAUI(
     const claim = await prepareAndSubmitClaimUI(
       cPage,
       { policyId, episodeId, expectedPayableBdt: scenario.expectedPayableBdt },
-      speed,
+      effectiveSpeed,
       signal,
     );
     claimId = claim.id;
@@ -1916,7 +2519,7 @@ export async function runCommonStageAUI(
         pdfPath: scenario.pdfPath,
         passphrase: scenario.passphrase,
       },
-      speed,
+      effectiveSpeed,
       signal,
     );
     reviewView = await readMedicalReviewStrict(cPage, claimId);
@@ -1970,7 +2573,7 @@ export async function runCommonStageAUI(
         invoiceNumber: scenario.invoiceNumber,
         billBdt: scenario.receiptBillBdt,
       },
-      speed,
+      effectiveSpeed,
       signal,
     );
     receiptConfirmed = true;
@@ -1979,6 +2582,7 @@ export async function runCommonStageAUI(
 
   receiptConfirmed = true;
   checkpoint.recordScenario(scenario.scenarioKey, { receiptConfirmed: true });
+  activeChoreography?.markWorkflowSeen("stageA");
 
   await browser.closeContext?.(`customer_${customerKey}`);
   return { episodeId, claimId, memberId, policyId };
