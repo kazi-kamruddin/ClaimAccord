@@ -8,7 +8,7 @@
   "webPort": 3219,
   "packageSha256": "6cb6023082c2fe8532572b62bc7a241f5d97c4fb3ec357d1b6d5ccce93b3d570",
   "packagePath": "data/dev-lite/channel-artifacts/ml-seq6/insurance-contract_1.11.0-ml.tar.gz",
-  "goBuilderImage": "block-insure/fabric-ccenv:2.5.16-go1.26.11",
+  "goBuilderImage": "block-insure/fabric-ccenv:2.5.16-go1.26.12",
   "r2CandidateRuntime": {
     "type": "ccaas",
     "targetSequence": 6,

@@ -92,7 +92,7 @@ flowchart TD
 | Web application | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Zod, Tesseract.js | [Web](apps/web/) |
 | Ledger access | Fabric Gateway, gRPC, server-side identities, event projections | [Application services](apps/web/lib/) |
 | Network | Hyperledger Fabric, five business peers, Raft ordering, LevelDB, Docker | [Network](network/) |
-| Smart contracts | Go 1.26.11, chaincode as a service, private data collections | [Contract](chaincode/insurance-contract/src/) |
+| Smart contracts | Go 1.26.12, chaincode as a service, private data collections | [Contract](chaincode/insurance-contract/src/) |
 | Evidence and consensus | Node.js 24, Ed25519, Merkle proofs, commit–reveal voting | [Workers](services/oracle-worker/) · [Adapters](services/integrations/source-adapters/) |
 | Model development | Python, EBM, XGBoost, TabM, integer inference in Node.js | [Benchmarks](benchmarks/ml-v2/) |
 | Verification | TLA+, TLC, Python dossier verifier, Vitest, Playwright, Go tests | [Models](formal/) · [Verifier](tools/verify-dossier/) · [CI](.github/workflows/quality.yml) |

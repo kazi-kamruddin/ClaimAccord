@@ -107,7 +107,7 @@ def test_e3_referral_requires_matching_peer_readback_and_nonce(v2_dossier):
         verify(wrong_nonce, readback=readback, require_readback=True)
     wrong_request = deepcopy(dossier)
     wrong_request["claim"]["currentOracleRequestId"] = "other-request"
-    with pytest.raises(ValueError, match="E3 referral differs"):
+    with pytest.raises(ValueError, match="Medical referral differs from its current Oracle decision"):
         verify(wrong_request, readback=readback, require_readback=True)
 
 
